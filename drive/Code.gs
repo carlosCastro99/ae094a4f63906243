@@ -3,6 +3,8 @@
  *
  * - Só acrescenta ficheiros. Não lista, não devolve conteúdos, não substitui e não apaga.
  * - Permissão pedida (drive.file): só alcança os ficheiros que este próprio script criou.
+ * - Lembretes: à hora marcada, pede à Apple que mostre uma notificação vazia no telemóvel. O texto é escolhido lá.
+ *   Para isso pede mais duas permissões: ligar a serviços externos (só usa *.push.apple.com) e correr a horas certas.
  * - Não há segredos neste ficheiro. O segredo é criado por setup() e fica nas propriedades do script.
  *
  * Correr setup() uma vez no editor e copiar o segredo que aparece no registo de execução.
@@ -19,6 +21,7 @@ function setup() {
     p.setProperty('pasta', f.id);
   }
   if (!p.getProperty('segredo')) p.setProperty('segredo', novoTexto_());
+  if (!temGatilho_()) ScriptApp.newTrigger('enviarLembretes').timeBased().everyMinutes(5).create();
   console.log('Segredo para colar na app: ' + p.getProperty('segredo'));
 }
 
@@ -52,6 +55,7 @@ function receber_(e) {
   try { m = JSON.parse(texto); } catch (x) { return { ok: false, error: 'formato' }; }
   var p = PropertiesService.getScriptProperties();
   if (!m || typeof m !== 'object' || !igual_(m.secret, p.getProperty('segredo'))) return { ok: false, error: 'segredo' };
+  if (typeof m.acao === 'string') return lembretes_(m, p);
   if (typeof m.name !== 'string' || !NOME.test(m.name)) return { ok: false, error: 'nome' };
   if (typeof m.data !== 'string' || typeof m.sha256 !== 'string') return { ok: false, error: 'formato' };
 
@@ -117,4 +121,77 @@ function igual_(a, b) {
 
 function hex_(bytes) {
   return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+// ---- lembretes
+var PUSH = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.push\.apple\.com\/[\w.\/-]{10,1000}$/;
+var HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+var TROCO = 90, SLOT = 43200, ATRASO = 30; // assinaturas por propriedade; segundos por assinatura; minutos em que ainda vale avisar
+
+function temGatilho_() {
+  return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'enviarLembretes'; });
+}
+
+function lembretes_(m, p) {
+  if (m.acao === 'lembretes-parar') { esquecer_(p); return { ok: true }; }
+  if (m.acao === 'lembretes-teste') {
+    var c = JSON.parse(p.getProperty('lembretes') || 'null');
+    if (!c) return { ok: false, error: 'expirou' };
+    var r = enviar_(p, c, Date.now());
+    return r.ok ? { ok: true } : { ok: false, error: r.erro, detalhe: r.detalhe };
+  }
+  if (m.acao !== 'lembretes') return { ok: false, error: 'formato' };
+  var certo = PUSH.test(m.endpoint) && /^[\w-]{87}$/.test(m.chave) && /^[\w+\/-]{1,64}$/.test(m.fuso) && m.slot > 0 && m.slot % 1 === 0 &&
+    Array.isArray(m.horas) && m.horas.length <= 12 && m.horas.every(function (h) { return HORA.test(h); }) &&
+    Array.isArray(m.sigs) && m.sigs.length > 0 && m.sigs.length <= 400 && m.sigs.every(function (s) { return /^[\w-]{86}$/.test(s); });
+  if (!certo) return { ok: false, error: 'formato' };
+  if (p.getProperty('caiu') === m.endpoint) return { ok: false, error: 'expirou' };
+  if (!temGatilho_()) return { ok: false, error: 'gatilho' };
+  var antes = JSON.parse(p.getProperty('lembretes') || 'null'), novo = {
+    endpoint: m.endpoint, chave: m.chave, fuso: m.fuso, horas: m.horas, slot: m.slot, n: m.sigs.length,
+    desde: antes && antes.horas.join() === m.horas.join() ? antes.desde : Date.now() }; // horas novas não avisam para trás
+  var props = { lembretes: JSON.stringify(novo) };
+  for (var i = 0; i * TROCO < m.sigs.length; i++) props['s:' + i] = m.sigs.slice(i * TROCO, (i + 1) * TROCO).join('');
+  p.setProperties(props);
+  return { ok: true };
+}
+
+function esquecer_(p) {
+  p.getKeys().forEach(function (k) { if (k === 'lembretes' || k === 'avisados' || k.indexOf('s:') === 0) p.deleteProperty(k); });
+}
+
+/** Corre de 5 em 5 minutos (gatilho criado por setup). */
+function enviarLembretes() {
+  var p = PropertiesService.getScriptProperties(), c = JSON.parse(p.getProperty('lembretes') || 'null');
+  if (!c || !c.horas.length) return;
+  var agora = Date.now(), hm = Utilities.formatDate(new Date(agora), c.fuso, 'HH:mm').split(':'), min = hm[0] * 60 + Number(hm[1]);
+  var feitos = JSON.parse(p.getProperty('avisados') || '{}'), devidos = {};
+  c.horas.forEach(function (h) {
+    var a = h.split(':'), atraso = (min - a[0] * 60 - a[1] + 1440) % 1440, quando = agora - atraso * 60000;
+    if (atraso > ATRASO || quando < c.desde - 60000) return;
+    var dia = Utilities.formatDate(new Date(quando), c.fuso, 'yyyy-MM-dd');
+    if (feitos[h] !== dia) devidos[h] = dia;
+  });
+  if (!Object.keys(devidos).length) return;
+  if (!enviar_(p, c, agora).ok) return; // tenta outra vez daqui a 5 minutos, até ATRASO
+  var fica = {};
+  c.horas.forEach(function (h) { var d = devidos[h] || feitos[h]; if (d) fica[h] = d; });
+  p.setProperty('avisados', JSON.stringify(fica));
+}
+
+function b64u_(t) { return Utilities.base64EncodeWebSafe(t).replace(/=+$/, ''); }
+
+function enviar_(p, c, agora) {
+  var slot = Math.floor(agora / 1000 / SLOT), i = slot - c.slot;
+  if (i < 0 || i >= c.n) return { ok: false, erro: 'expirou' }; // app sem abrir há meses
+  var sig = (p.getProperty('s:' + Math.floor(i / TROCO)) || '').substr((i % TROCO) * 86, 86);
+  var aud = c.endpoint.match(/^https:\/\/[^\/]+/)[0];
+  var jwt = b64u_('{"typ":"JWT","alg":"ES256"}') + '.' + b64u_('{"aud":"' + aud + '","exp":' + ((slot + 2) * SLOT - 60) + ',"sub":"mailto:app@example.com"}') + '.' + sig;
+  var r = UrlFetchApp.fetch(c.endpoint, { method: 'post', muteHttpExceptions: true, followRedirects: false,
+    headers: { TTL: '3600', Urgency: 'high', Authorization: 'vapid t=' + jwt + ', k=' + c.chave } });
+  var n = r.getResponseCode();
+  if (n >= 200 && n < 300) return { ok: true };
+  console.error('Aviso recusado: ' + n + ' ' + r.getContentText().slice(0, 200));
+  if (n === 404 || n === 410) { esquecer_(p); p.setProperty('caiu', c.endpoint); return { ok: false, erro: 'expirou' }; }
+  return { ok: false, erro: 'envio', detalhe: String(n) };
 }

@@ -8,7 +8,7 @@ import { render as foto } from './views/foto.js';
 import { render as tempo } from './views/tempo.js';
 import { render as backup } from './views/backup.js';
 import { mais, definicoes } from './views/mais.js';
-import { render as lembretes } from './views/lembretes.js';
+import { render as lembretes, syncReminders } from './views/lembretes.js';
 import { inicio } from './views/inicio.js';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav'), banner = document.getElementById('banner'), upd = document.getElementById('update');
@@ -110,4 +110,5 @@ window.addEventListener('offline:state', drawUpdate);
   initAuto();
   await offline.init();
   drawUpdate();
+  syncReminders().catch(e => console.warn(e));
 })();

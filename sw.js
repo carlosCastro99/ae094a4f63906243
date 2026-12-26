@@ -1,18 +1,18 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'b72677a2', FILES = {
+const VERSION = '841572b3', FILES = {
  "css/app.css": "2638346eda83bf5e2bff8dcf98f381dacb1890fce69c2b572c5a378b0b1e1844",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
- "drive/Code.gs": "1bf2fb50c7219387af467414e005606bdccd6386c206d429c04e1b6c62908235",
- "drive/appsscript.json": "3c6f23c32c713e9360d15a581480eabade6214f4579daee0eebd30a5c78e4cff",
+ "drive/Code.gs": "8e52a33c0acd8e798e5a096d8d5cd34b3dea7414c4c8a129499f0c991509e902",
+ "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
  "icons/icon-512.png": "f05e12496a777d17c11524494b463afcc744b4b591b562fe5ebb05d2f791d623",
  "icons/logo.svg": "4200dfe381a23b8eadcff51d7314b66dc8933aefb1a217ca82d3c7884afafb20",
  "icons/maskable-512.png": "62ecb8b868da6805468deabf3f31e01a6c6641ef47abb4327b0350bb06914218",
  "index.html": "ec84a7eee55d359a130b802855d5ee38d1db89362d99012ab8ef54477c6b11b5",
- "js/app.js": "6625fdf23ec46b0b9fc69f19ce005c914b3fd231c8766dc04449296ea10664be",
+ "js/app.js": "d5a641d9ccee0f85a98cb1bf831a0d2b9ab37c69c4e9a93e406a393f80abe27e",
  "js/core/auto.js": "1c2eb9b5f532747dd16ada9b542ff9192f7dfe587b3e25be7bf88b17fde75c38",
  "js/core/backup.js": "504e64280a0ed61ff3c331b9bc400f248659db60a2baca3ec22c112a2fde830a",
  "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
@@ -21,6 +21,7 @@ const VERSION = 'b72677a2', FILES = {
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/icons.js": "c2c40e628ad32e6e1cbd01dbdde61bce6cedefcbe2615e65c6433f22b1a144cf",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
+ "js/core/push.js": "6690896dfdbb6414b09f773aa4bfdb62746c3a27866c6656d1e91fd8be0a3d75",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
  "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
@@ -43,8 +44,8 @@ const VERSION = 'b72677a2', FILES = {
  "js/views/foto.js": "a65cf08caa4117e83ee3f536265970573db134b2b46c20e263b8237e19a5298f",
  "js/views/hoje.js": "0f52d834850deb21cef7c19094eb69e6404ae13aa9a8ce59dae606d505058c9d",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
- "js/views/lembretes.js": "18962315ba3fe1a346ac22a1763475bb93c676248cf1c6a21ca977f0e110d33d",
- "js/views/mais.js": "f426bf9cf0430a165e8fcf0ade788a10d30110d17d1518d3adddc1b65257ab8b",
+ "js/views/lembretes.js": "a797a8fd64cbafb9b3af72f6bc9a1720e33408b2089e482293156939298af0a6",
+ "js/views/mais.js": "8da86f812e892d66668ac57a9608a71df5e882b09baf7b722501c75cf62642cd",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
@@ -118,5 +119,26 @@ self.addEventListener('fetch', e => {
     if (!FILES[p]) return Response.error();
     try { const r = await obtain(p); await c.put(abs(p), r.clone()); return r; } // faltava na cache: só aceita o ficheiro certo
     catch { return Response.error(); }
+  })());
+});
+
+// ---- lembretes: o aviso chega vazio e o texto é escolhido aqui, a partir das horas guardadas no telemóvel.
+async function reminderText() {
+  try {
+    const r = await (await caches.open('diario-lembretes')).match(abs('lembretes.json')), list = r ? await r.json() : [];
+    const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+    const due = list.map(x => { const [a, b] = x.time.split(':').map(Number); return { ...x, lag: (now - a * 60 - b + 1440) % 1440 }; }).filter(x => x.lag <= 75);
+    const best = Math.min(...due.map(x => x.lag)), names = due.filter(x => x.lag - best <= 5).map(x => x.label.toLowerCase());
+    if (names.length) return `Hora de registar: ${names.join(', ')}`;
+  } catch (e) { console.warn(e); }
+  return 'Não te esqueças dos registos de hoje';
+}
+// Mostrar sempre: o iOS retira a autorização a quem recebe um aviso e não mostra nada.
+self.addEventListener('push', e => e.waitUntil(reminderText().then(body => self.registration.showNotification('MyHealthAdventure', { body, icon: abs('icons/icon-192.png'), tag: 'lembrete', renotify: true }))));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const w = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(BASE));
+    return w ? w.focus() : self.clients.openWindow(BASE);
   })());
 });

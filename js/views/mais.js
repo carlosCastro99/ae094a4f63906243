@@ -87,7 +87,7 @@ export async function definicoes(root) {
       h('label', { class: 'field' }, h('span', null, 'Com a app aberta, enviar'), every, h('span', { class: 'hint' }, 'Também envia ao abrir a app, ao voltar a ela e depois de cada foto.')),
       h('a', { class: 'btn btn-block', href: '#backup' }, 'Abrir o backup')),
     h('section', { class: 'card stack-s' }, h('h2', null, 'Lembretes'),
-      h('p', { class: 'small' }, 'O Calendário do iPhone pode avisar-te todos os dias para registares a foto, o peso e as refeições.'),
+      h('p', { class: 'small' }, 'A app pode avisar-te todos os dias para registares a foto, o peso e as refeições.'),
       h('a', { class: 'btn btn-block', href: '#lembretes' }, 'Abrir os lembretes')),
     h('section', { class: 'card stack' }, h('h2', null, 'A app neste telemóvel'), box.el, look, res, apply),
     h('section', { class: 'card stack-s' }, h('h2', null, 'Armazenamento'), store),

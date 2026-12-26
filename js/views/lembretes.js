@@ -1,8 +1,7 @@
-// Lembretes diários: sem servidor, uma app web não consegue agendar notificações no iPhone.
-// Por isso a app cria um ficheiro .ics e é o Calendário que avisa, mesmo com a app fechada e sem rede.
+// Lembretes diários: horas escolhidas aqui, notificações enviadas pelo script do utilizador (ver core/push.js).
 import { getSettings, saveSettings } from '../core/settings.js';
-import { shareFile } from '../core/backup.js';
-import { h, toast, errorText, localDate, addDays, plural } from '../core/util.js';
+import { getPush, enable, disable, test, sync } from '../core/push.js';
+import { h, toast, errorText, debounce, confirmSheet } from '../core/util.js';
 import { icons } from '../core/icons.js';
 
 export const REMINDERS = [
@@ -16,58 +15,64 @@ export const merge = saved => REMINDERS.map(r => {
   const v = (saved && saved[r.id]) || {};
   return { ...r, time: TIME.test(v.time) ? v.time : r.time, on: v.on !== false };
 });
-
-/** Horas locais sem fuso: o lembrete toca à hora do telemóvel, também depois da mudança de hora ou em viagem. */
-export function buildIcs(list, now = new Date(), uid = () => crypto.randomUUID()) {
-  const stamp = now.toISOString().replace(/[-:]|\.\d{3}/g, ''), day = localDate(now);
-  const clock = now.toTimeString().slice(0, 5);
-  const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MyHealthAdventure//Lembretes//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-  for (const r of list) {
-    const first = r.time > clock ? day : addDays(day, 1);
-    out.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`, `DTSTART:${first.replace(/-/g, '')}T${r.time.replace(':', '')}00`, 'DURATION:PT5M',
-      'RRULE:FREQ=DAILY', `SUMMARY:Registar: ${r.label.toLowerCase()}`, 'TRANSP:TRANSPARENT',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:Registar: ${r.label.toLowerCase()}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
-  }
-  return out.concat('END:VCALENDAR', '').join('\r\n');
+/** Ao abrir a app. */
+export async function syncReminders() {
+  const p = await sync(merge((await getSettings()).reminders));
+  if (p) toast('Lembretes: ' + p, 'danger');
 }
 
 export async function render(root) {
-  const s = await getSettings(), list = merge(s.reminders);
-  const old = h('p', { class: 'note warn', id: 'rem-old', hidden: !s.remindersAt }, 'Já criaste lembretes antes. Apaga primeiro os antigos no Calendário, para não receberes avisos a dobrar.');
+  const s = await getSettings(), list = merge(s.reminders), box = h('section', { class: 'card stack', id: 'rem-state' });
+  let gone = false;
+  const push = debounce(async () => {
+    if (!(await getPush()).on) return;
+    const p = await sync(list, true);
+    toast(p || 'Horas atualizadas', p ? 'danger' : 'ok'); draw();
+  }, 1200);
   const save = async () => {
-    try { await saveSettings({ reminders: Object.fromEntries(list.map(r => [r.id, { time: r.time, on: r.on }])) }); }
+    try { await saveSettings({ reminders: Object.fromEntries(list.map(r => [r.id, { time: r.time, on: r.on }])) }); push(); }
     catch (e) { toast(errorText(e), 'danger'); }
   };
   const rows = list.map(r => {
     const on = h('input', { type: 'checkbox', checked: r.on, id: 'rem-on-' + r.id, style: { width: '24px', height: '24px', flex: 'none', accentColor: 'var(--accent)' } });
     const time = h('input', { type: 'time', class: 'input', value: r.time, id: 'rem-' + r.id, 'aria-label': 'Hora: ' + r.label, style: { width: '7.5em', flex: 'none' } });
-    on.addEventListener('change', () => { r.on = on.checked; draw(); save(); });
+    on.addEventListener('change', () => { r.on = on.checked; save(); });
     time.addEventListener('change', () => { if (!TIME.test(time.value)) { time.value = r.time; return; } r.time = time.value; save(); });
     return h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
       h('label', { style: { display: 'flex', alignItems: 'center', gap: '12px', flex: '1', minWidth: '0', minHeight: '48px' } }, on, h('b', null, r.label)), time);
   });
-  const go = h('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'rem-go', onClick: async () => {
-    const act = list.filter(r => r.on);
-    const file = new File([buildIcs(act)], 'lembretes.ics', { type: 'text/calendar' });
-    try {
-      if (await shareFile(file) === 'cancelled') return;
-      await saveSettings({ remindersAt: Date.now() });
-      old.hidden = false;
-      toast('Ficheiro criado. Falta adicioná-lo ao Calendário.', 'ok');
-    } catch (e) { toast('Não foi possível criar os lembretes: ' + e.message, 'danger'); }
-  } });
-  const draw = () => { const n = list.filter(r => r.on).length; go.disabled = !n; go.textContent = n ? `Criar ${plural(n, 'lembrete', 'lembretes')}` : 'Escolhe pelo menos um'; };
-  draw();
+  const btn = (id, label, fn, kind = '') => {
+    const b = h('button', { type: 'button', class: `btn btn-block ${kind}`, id, onClick: async () => {
+      b.disabled = true;
+      try { await fn(); } catch (e) { console.warn(e); toast(e.message || String(e), 'danger'); }
+      b.disabled = false; draw();
+    } }, label);
+    return b;
+  };
+  async function draw() {
+    const p = await getPush();
+    if (gone) return;
+    box.replaceChildren(h('h2', null, 'Notificações'), ...(p.on ? [
+      h('p', { class: p.error ? 'note danger' : '', id: 'rem-status' }, p.error || 'Ligadas. Recebes o aviso mesmo com a app fechada.'),
+      btn('rem-test', 'Enviar notificação de teste', async () => { await test(); toast('Enviada. Deve chegar em segundos.', 'ok'); }),
+      btn('rem-off', 'Desligar', async () => { if (await confirmSheet({ title: 'Desligar os lembretes?', text: 'Deixas de receber os avisos diários.', ok: 'Desligar' })) await disable(); })
+    ] : [
+      h('p', { id: 'rem-status' }, 'Desligadas.'),
+      btn('rem-go', 'Ativar notificações', async () => { await enable(list); toast('Notificações ligadas', 'ok'); }, 'btn-primary')]));
+  }
+  await draw();
   root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Lembretes')), h('div', { class: 'stack' },
-    h('p', null, 'O Calendário do iPhone avisa-te todos os dias, mesmo com a app fechada e sem rede.'),
-    h('section', { class: 'card stack' }, h('h2', null, 'Horas'), rows),
-    old, go,
-    h('section', { class: 'card stack-s' }, h('h2', null, 'Depois de tocares em criar'),
-      h('ol', { style: { paddingLeft: '1.3em', margin: '0' } },
-        h('li', null, 'Escolhe "Guardar em Ficheiros". Se aparecer "Calendário", podes escolhê-lo diretamente.'),
-        h('li', null, 'Abre a app Ficheiros e toca em "lembretes".'),
-        h('li', null, 'Toca em "Adicionar tudo" e escolhe o calendário.'))),
+    h('section', { class: 'card stack' }, h('h2', null, 'Horas'), rows), box,
+    s.remindersAt ? h('p', { class: 'note warn', id: 'rem-old' }, 'Se chegaste a pôr os lembretes no Calendário, apaga-os lá para não receberes avisos a dobrar.') : null,
+    h('section', { class: 'card stack-s' }, h('h2', null, 'Preparar o script do Google'),
+      h('p', { class: 'small' }, 'Só é preciso uma vez, de preferência num computador. É o mesmo script do backup automático.'),
+      h('ol', { class: 'steps' },
+        h('li', null, 'Copia os dois ficheiros em ', h('a', { href: '#backup' }, 'Backup'), ', na configuração do backup automático, e substitui os que tens em script.google.com.'),
+        h('li', null, 'Escolhe a função setup, carrega em Executar e autoriza.'),
+        h('li', null, 'Implementar, Gerir implementações, lápis, Versão: Nova versão, Implementar. O endereço e o segredo mantêm-se.'),
+        h('li', null, 'Volta aqui e toca em "Ativar notificações".'))),
     h('section', { class: 'card stack-s' }, h('h2', null, 'Bom saber'),
-      h('p', { class: 'small' }, 'O aviso aparece mesmo que já tenhas feito o registo. Para o veres, o Calendário tem de ter as notificações ligadas nas Definições do iPhone, e um modo de concentração pode silenciá-lo.'),
-      h('p', { class: 'small' }, 'Para mudar uma hora ou parar, abre o lembrete no Calendário, toca em "Editar" ou "Apagar evento" e escolhe todos os eventos futuros. Mudar a hora só aqui não altera o que já está no Calendário.'))));
+      h('p', { class: 'small' }, 'O aviso precisa de rede e pode chegar uns minutos depois da hora. Aparece mesmo que já tenhas feito o registo.'),
+      h('p', { class: 'small' }, 'Abre a app pelo menos uma vez a cada 3 meses, para os avisos continuarem. O script recebe as horas, mas nunca os teus registos.'))));
+  return () => { gone = true; push.flush(); };
 }

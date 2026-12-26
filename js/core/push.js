@@ -1,0 +1,113 @@
+// Lembretes como notificações da app, também com ela fechada. O iOS só as aceita vindas de fora (Web Push), por isso
+// quem as dispara é o script do utilizador no Google. O script recebe horas, fuso e endereço de envio, nunca registos nem textos:
+// o texto é escolhido no telemóvel pelo sw.js. A chave privada também não sai daqui: seguem só assinaturas já feitas,
+// para DAYS dias, renovadas sempre que a app é aberta.
+import { getKey, putKey, delKey } from './db.js';
+import { getAuto, validUrl } from './auto.js';
+
+const DAYS = 90, SLOT = 43200, STALE = 20 * 36e5;
+const SUB = 'mailto:app@example.com'; // a Apple exige um contacto com este formato; genérico para não identificar ninguém
+const MSG = {
+  semscript: 'Falta ligar o script do Google em Mais, Backup, Backup automático.',
+  antigo: 'O script do Google ainda é o antigo. Atualiza-o com os passos abaixo e tenta outra vez.',
+  resposta: 'O script do Google não respondeu como esperado. Confirma que correste a função setup, que a autorizaste e que publicaste uma nova versão.',
+  gatilho: 'Falta correr a função setup no script do Google, para ele passar a verificar as horas.',
+  segredo: 'O segredo do script não está certo. Volta a colá-lo em Backup.',
+  rede: 'Sem ligação ao Google. Tenta outra vez quando tiveres rede.',
+  recusada: 'As notificações estão bloqueadas. Liga-as em Definições do iPhone, Notificações, na app.',
+  suporte: 'Este telemóvel só permite notificações na app instalada no ecrã principal, com iOS 16.4 ou mais recente.',
+  expirou: 'O iPhone deixou de aceitar os avisos. Desliga e volta a ativar.',
+  envio: 'A Apple recusou o aviso.'
+};
+export class PushError extends Error { constructor(code, extra) { super((MSG[code] || `O script deu erro (${code}).`) + (extra ? ` (${extra})` : '')); this.code = code; } }
+
+export const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const getPush = async () => (await getKey('push')) || { id: 'push' };
+const patch = async p => { const n = { ...(await getPush()), ...p, id: 'push' }; await putKey(n); return n; };
+
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const text = s => new TextEncoder().encode(s);
+
+/** Assinaturas VAPID (ES256), uma por cada 12 horas. O script reconstrói exatamente o mesmo texto. */
+export async function signatures(priv, aud, now = Date.now(), n = DAYS * 2) {
+  const slot = Math.floor(now / 1000 / SLOT), head = b64u(text('{"typ":"JWT","alg":"ES256"}'));
+  const sigs = await Promise.all(Array.from({ length: n }, async (_, i) => {
+    const exp = (slot + i + 2) * SLOT - 60; // entre 12 e 24 h depois do envio: a Apple recusa mais de 24
+    const body = `${head}.${b64u(text(`{"aud":"${aud}","exp":${exp},"sub":"${SUB}"}`))}`;
+    return b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, text(body)));
+  }));
+  return { slot, sigs };
+}
+
+async function post(msg) {
+  const { url, secret } = await getAuto();
+  if (!secret || !validUrl(url || '')) throw new PushError('semscript');
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60e3);
+  let r, body;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctl.signal, body: JSON.stringify({ secret, ...msg }) });
+    body = await r.text();
+  } catch { throw new PushError('rede'); } finally { clearTimeout(t); }
+  let a; try { a = JSON.parse(body); } catch { throw new PushError('resposta'); }
+  if (a && a.ok === true) return a;
+  throw new PushError(a && a.error === 'nome' ? 'antigo' : (a && a.error) || 'resposta', a && a.detalhe);
+}
+
+/** O que o sw.js precisa para escolher o texto, fora da base de dados. */
+async function saveTexts(list) {
+  const c = await caches.open('diario-lembretes');
+  await c.put(new URL('lembretes.json', document.baseURI).href, new Response(JSON.stringify(list.filter(r => r.on).map(r => ({ label: r.label, time: r.time }))), { headers: { 'Content-Type': 'application/json' } }));
+}
+
+async function subscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  let k = await getPush(), sub = await reg.pushManager.getSubscription();
+  if (!k.priv) {
+    const p = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+    k = await patch({ priv: p.privateKey, pub: await crypto.subtle.exportKey('raw', p.publicKey) });
+    if (sub) { await sub.unsubscribe(); sub = null; } // feita com uma chave que já não existe
+  }
+  return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(k.pub) });
+}
+
+async function send(list) {
+  const sub = await subscribe(), k = await getPush();
+  const { slot, sigs } = await signatures(k.priv, new URL(sub.endpoint).origin);
+  const times = [...new Set(list.filter(r => r.on).map(r => r.time))].sort();
+  await saveTexts(list);
+  await post({ acao: 'lembretes', endpoint: sub.endpoint, chave: b64u(k.pub), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, horas: times, slot, sigs });
+  await patch({ on: true, endpoint: sub.endpoint, times: times.join(), syncAt: Date.now(), error: null });
+}
+
+/** Chamar diretamente de um toque: o iOS só mostra o pedido de autorização assim. */
+export async function enable(list) {
+  if (!supported()) throw new PushError('suporte');
+  if (await Notification.requestPermission() !== 'granted') throw new PushError('recusada');
+  await send(list);
+}
+export async function test() { await post({ acao: 'lembretes-teste' }); }
+export async function disable() {
+  await post({ acao: 'lembretes-parar' }).catch(e => { if (e.code !== 'semscript') throw e; });
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (sub) await sub.unsubscribe();
+  await delKey('push');
+}
+
+/** Ao abrir a app e ao mudar horas: renova o que o script tem. -> texto do problema, ou null */
+export async function sync(list, force = false) {
+  const k = await getPush();
+  if (!k.on) return null;
+  try {
+    if (!supported()) throw new PushError('suporte');
+    if (Notification.permission !== 'granted') throw new PushError('recusada');
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!force && sub && sub.endpoint === k.endpoint && !k.error && Date.now() - k.syncAt < STALE) return null;
+    await send(list);
+    return null;
+  } catch (e) {
+    console.warn('lembretes', e);
+    if (e.code === 'rede' && !force) return null; // tenta na próxima abertura; as assinaturas duram meses
+    await patch({ error: e.message });
+    return e.message;
+  }
+}
