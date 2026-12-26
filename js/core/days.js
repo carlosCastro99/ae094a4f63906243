@@ -9,7 +9,7 @@ export function dischargedOn(date, events) {
 }
 export function titles(date, s, events = []) {
   const n = dayNumber(date, s.admissionDate), tr = treatmentDay(date, s.treatmentDate);
-  const main = !s.admissionDate ? 'Diário' : n == null ? 'Antes do internamento' : dischargedOn(date, events) ? `Dia ${n} desde o internamento` : `Dia ${n} de internamento`;
+  const main = !s.admissionDate ? 'Registo do dia' : n == null ? 'Antes do internamento' : dischargedOn(date, events) ? `Dia ${n} desde o internamento` : `Dia ${n} de internamento`;
   const to = s.treatmentDate ? diffDays(date, s.treatmentDate) : null;
   const sub = tr != null ? `Dia ${tr} de tratamento` : to != null ? (to === 1 ? 'Tratamento amanhã' : `Tratamento em ${plural(to, 'dia', 'dias')}`) : '';
   return { main, sub, n, tr };

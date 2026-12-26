@@ -5,14 +5,15 @@ import { readiness, checkUpdate, applyUpdate, updateReady } from '../core/offlin
 import { EVERY } from '../core/auto.js';
 import { telHref } from './fever.js';
 
-const ico = svg => h('span', { html: svg, style: { display: 'contents' } });
-const link = (href, icon, label) => h('a', { href }, ico(icon), h('b', { class: 'grow' }, label), ico(icons.right.replace('<svg', '<svg class="chev"')));
+const ico = svg => h('span', { class: 'ic', html: svg });
+const link = (href, icon, label) => h('a', { href }, ico(icon), h('b', { class: 'grow' }, label), h('span', { html: icons.right.replace('<svg', '<svg class="chev"'), style: { display: 'contents' } }));
 
 export function mais(extra) {
   return root => {
     root.append(h('div', { class: 'page-head' }, h('h1', null, 'Mais')), h('div', { class: 'stack' },
       extra ? h('nav', { class: 'list', 'aria-label': 'Ferramentas' }, Object.entries(extra).map(([k, v]) => link('#' + k, v.icon, v.title))) : h('p', { class: 'note warn' }, 'Medicação, análises e timelapse não abriram. Fecha a app e volta a abri-la.'),
-      h('nav', { class: 'list', 'aria-label': 'Dados e definições' }, link('#backup', icons.backup, 'Backup'), link('#definicoes', icons.gear, 'Definições'))));
+      h('nav', { class: 'list', 'aria-label': 'Dados e definições' }, link('#backup', icons.backup, 'Backup'), link('#definicoes', icons.gear, 'Definições')),
+      h('div', { class: 'brand' }, h('img', { src: './icons/logo.svg', alt: '', width: 40, height: 40 }), h('b', null, 'MyHealthAdventure'))));
   };
 }
 

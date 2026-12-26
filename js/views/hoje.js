@@ -2,6 +2,7 @@ import { get, put, update, del, byDate, all, uuid, mainPhoto } from '../core/db.
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText } from '../core/util.js';
 import { dayTitles } from '../core/days.js';
+import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
 import { feverAlarm, FEVER_NOTE } from './fever.js';
@@ -52,12 +53,13 @@ export async function render(root, [param] = []) {
 
   // ---- cabeçalho
   const t = await dayTitles(date, settings);
-  const head = [
+  const head = [h('header', { class: 'hero' },
     h('div', { class: 'day-head' },
       h('button', { type: 'button', 'aria-label': 'Dia anterior', html: icons.left, onClick: () => go(addDays(date, -1)) }),
       h('div', { class: 'date' }, (isToday ? 'Hoje, ' : '') + fmtDate(date)),
       h('button', { type: 'button', 'aria-label': 'Dia seguinte', html: icons.right, disabled: isToday, onClick: () => go(addDays(date, 1)) })),
-    h('div', { class: 'day-title' }, h('strong', null, t.main), t.sub ? h('span', null, t.sub) : null)
+    h('div', { class: 'day-title' }, h('strong', null, t.main), t.sub ? h('span', null, t.sub) : null),
+    trail(date, settings))
   ];
 
   // ---- foto e backup
@@ -66,8 +68,8 @@ export async function render(root, [param] = []) {
     const ph = mainPhoto(await byDate('photos', date));
     const b = await backupStatus();
     status.replaceChildren(
-      h('a', { href: ph || !isToday ? '#foto/galeria' : '#foto', id: 'st-foto' }, h('b', null, 'Foto do dia'), h('span', null, ph ? 'Feita' : 'Por fazer')),
-      h('a', { href: '#backup', id: 'st-backup', class: b.warn ? 'warn' : '' }, h('b', null, 'Backup'), h('span', null, b.text)));
+      h('a', { href: ph || !isToday ? '#foto/galeria' : '#foto', id: 'st-foto' }, ico('camera'), h('div', null, h('b', null, 'Foto do dia'), h('span', null, ph ? 'Feita' : 'Por fazer'))),
+      h('a', { href: '#backup', id: 'st-backup', class: b.warn ? 'warn' : '' }, ico('backup'), h('div', null, h('b', null, 'Backup'), h('span', null, b.text))));
     late.hidden = !b.late;
   };
   const late = h('div', { class: 'note warn stack-s', id: 'late', hidden: true }, h('p', null, 'Há mais de 2 dias que o envio automático não chega ao Drive.'),
@@ -90,7 +92,8 @@ export async function render(root, [param] = []) {
       const [k, label] = s, v = day.symptoms[k] ?? null;
       return h('div', { class: 'sym', dataset: { sym: k } },
         h('button', { type: 'button', class: 'sym-row', 'aria-expanded': String(openSym === k), onClick: () => { openSym = openSym === k ? null : k; drawSymptoms(); } },
-          label, h('span', { class: 'val' + (v == null ? ' none' : '') }, v == null ? 'Por preencher' : `${v} em 10`)),
+          h('span', { class: 'sym-l' }, label), v == null ? null : h('i', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: v * 10 + '%' } })),
+          h('span', { class: 'val' + (v == null ? ' none' : '') }, v == null ? 'Por preencher' : `${v} em 10`)),
         openSym === k ? [pad(label, v, async n => {
           await setSym(k, n);
           // Seguir para o próximo por preencher: sete toques bastam para o registo completo.

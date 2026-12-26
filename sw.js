@@ -1,26 +1,28 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '53f84e4d', FILES = {
- "css/app.css": "dbddd12a178a2888f1b2a35242d8bde74b07faba6c999181ba0390538545c63f",
+const VERSION = '2aa065bc', FILES = {
+ "css/app.css": "96a488f36eb7f8d96b4795dafde8ca7c74123d7f8b4ac9f2cdfe3e15fd5e0e07",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
- "drive/Code.gs": "dde4fa19a9a285ed662821da6c591addd75ffc35bde560d42180e0c44da3ec80",
+ "drive/Code.gs": "1bf2fb50c7219387af467414e005606bdccd6386c206d429c04e1b6c62908235",
  "drive/appsscript.json": "3c6f23c32c713e9360d15a581480eabade6214f4579daee0eebd30a5c78e4cff",
- "icons/apple-touch-icon.png": "6950de8007456ff9fdbf5cb8ffc9d3cce80dbd3ae4628865b98da7bbfd79ec3f",
- "icons/icon-192.png": "d3a82d6c8259fb7d7ce72d7381506dfd385f43cc511ae8242fc6250a1c4f6e88",
- "icons/icon-512.png": "06f5271bd6528d3157c165fd569a642b22caec2f88ec2623df9398b735c3398e",
- "icons/maskable-512.png": "60ad26ecec3943b298200c7d561b75f5bf86035046e2199455264bb6833d7184",
- "index.html": "c14f8b41f11c840d021ba8f9391cca171068f7abaf9f4e2a90d0ef705327d85d",
+ "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
+ "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
+ "icons/icon-512.png": "f05e12496a777d17c11524494b463afcc744b4b591b562fe5ebb05d2f791d623",
+ "icons/logo.svg": "4200dfe381a23b8eadcff51d7314b66dc8933aefb1a217ca82d3c7884afafb20",
+ "icons/maskable-512.png": "62ecb8b868da6805468deabf3f31e01a6c6641ef47abb4327b0350bb06914218",
+ "index.html": "059bf8639dbab916d341a9cbadb2244549185cc281f0b6e645910f55b9a37611",
  "js/app.js": "0799b92ac54d850b1680db8c92257f36396682c9016d17d408efda3649708d45",
  "js/core/auto.js": "1c2eb9b5f532747dd16ada9b542ff9192f7dfe587b3e25be7bf88b17fde75c38",
- "js/core/backup.js": "b06fea9fdc22e538dbb06f7929e35a46899c1a6c9ea538dcdcdca91ba513c254",
- "js/core/days.js": "66a816166f2084c9f0571f0f4515c9b9ae3e7a32ef0dd9b05a82c8cbc77936f7",
+ "js/core/backup.js": "504e64280a0ed61ff3c331b9bc400f248659db60a2baca3ec22c112a2fde830a",
+ "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
  "js/core/db.js": "f0f626cae0a5dbddbbf6868b4e3bfa91156669b0e5b134513eab1f1cf42f2920",
  "js/core/exif.js": "443316c80d66bef8c7df7bdc2a1bb2e81ac50df1ef7f63193b154c8efbe28eee",
  "js/core/icons.js": "fc4d78bbb30452414695c663ce5cda5152007e01c071b86f0acb585007fc5ec3",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
+ "js/core/trail.js": "54b86f07167b8c726c033f1e22f18875012b9e74be474a0cc56b5a645463adc3",
  "js/core/util.js": "e6dbd9d98af696aeb50529fbbaa1d740cdc90c3ba20ddc1d34aec8c93656f1c8",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
  "js/extra/common.js": "62d5c0605b8c7bf8921286cfe64d44068cc803671cbf0613e0c648d9cbd78050",
@@ -38,11 +40,11 @@ const VERSION = '53f84e4d', FILES = {
  "js/views/backup.js": "b3ce01284e22f2cb2fd71dbfd9bc8fa5ef9d21873626553e16bbadfcb7adbb11",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
  "js/views/foto.js": "ff8f18adf3064d3006f8ca4f4a1728b0343b319e5411ba3a01295f42f7565e5a",
- "js/views/hoje.js": "0d8e2f8691b5b746b831903732b69da9214e3c2765f11ced97017acdef79e927",
- "js/views/inicio.js": "d042d4a3669386807140ee0027361c59caa1929759c6d94f85108051dcd40640",
- "js/views/mais.js": "c531f27c76fd480d7da2db18fa782d882d342517cd5d5920fb14aa1646810293",
+ "js/views/hoje.js": "1c76dee1374b934e6369c39b287bfc14d30ab5f9efbc9ae17f453d0163d4ad68",
+ "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
+ "js/views/mais.js": "24d3fee4ebca341eb8fc5ae1d1863655a97678f322a39e424dd459d35ed203e3",
  "js/views/tempo.js": "6efcd64523c1ac6226034d4644f09ca15fdcbacab73d0baf8450952a26c5fe35",
- "manifest.webmanifest": "2cdb87da78b8612e4ff52a103384f29f2be9b39b9be8ad221debc39c257ef092",
+ "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",
  "vendor/face/VERSION.txt": "f9ae4dcade3ed2e517e364bbc53b87d4f15c7e0e61d611e332c85fe949e1fcc0",
@@ -51,6 +53,8 @@ const VERSION = '53f84e4d', FILES = {
  "vendor/face/face_landmark_68_model.bin": "4611ef65c87d836d03d684b30eec4d195d8b219fa1dd58fc58945831c6b9299b",
  "vendor/face/tiny_face_detector_model-weights_manifest.json": "5d1af4849ac48d5b985f4a9b16010c512353ddd6fcc63d50fd0bc9e9e64296e5",
  "vendor/face/tiny_face_detector_model.bin": "b7503ce7df31039b1c43316a9b865cab6a70dd748cc602d3fa28b551503c3871",
+ "vendor/font/LICENSE.txt": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030",
+ "vendor/font/atkinson-next.woff2": "0a86f2809c02d36f64c82fb06bab8feb83f7148d6debfcc1d173617d8f537c5d",
  "vendor/mp4/LICENSE": "75c54aae7ef6ad652f684f9dd3b71e4dcef86ccebd88cf441ceed7f5eec037c5",
  "vendor/mp4/VERSION.txt": "d9d7bec9b640270b81a88b098b5f21e636f44d370e09424eda7c905698d870b7",
  "vendor/mp4/mp4-muxer.js": "d2c4c782f180c86ed30b1f5d9487a34a0d370bf9b4535285734ea187d38f9bb5"
@@ -58,7 +62,7 @@ const VERSION = '53f84e4d', FILES = {
 /* PRECACHE:END */
 const PREFIX = 'diario-pwa-', CACHE = PREFIX + VERSION; // só se apagam caches com este prefixo: a origem é partilhada
 const BASE = new URL('./', self.location).href, abs = p => new URL(p, BASE).href;
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', wasm: 'application/wasm', gs: 'text/plain; charset=utf-8' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', wasm: 'application/wasm', gs: 'text/plain; charset=utf-8', woff2: 'font/woff2' };
 const typeOf = p => TYPES[p.split('.').pop()] || 'application/octet-stream';
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async buf => hex(await crypto.subtle.digest('SHA-256', buf));

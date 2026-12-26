@@ -121,7 +121,7 @@ export async function confirmPart(plan, i) {
 // ---- restauro
 export class PhraseError extends Error {}
 async function readHead(file) {
-  const bad = new Error(`"${file.name}" não é um backup do Diário`);
+  const bad = new Error(`"${file.name}" não é um backup da MyHealthAdventure`);
   const a = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   if (a.length < 12 || MAGIC.some((x, i) => a[i] !== x)) throw bad;
   const n = new DataView(a.buffer).getUint32(8, true);

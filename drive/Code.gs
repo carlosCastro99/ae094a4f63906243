@@ -1,5 +1,5 @@
 /**
- * Diário: recebe backups já cifrados no telemóvel e guarda-os numa pasta do teu Google Drive.
+ * MyHealthAdventure: recebe backups já cifrados no telemóvel e guarda-os numa pasta do teu Google Drive.
  *
  * - Só acrescenta ficheiros. Não lista, não devolve conteúdos, não substitui e não apaga.
  * - Permissão pedida (drive.file): só alcança os ficheiros que este próprio script criou.
@@ -7,7 +7,7 @@
  *
  * Correr setup() uma vez no editor e copiar o segredo que aparece no registo de execução.
  */
-var PASTA = 'Diário backups';
+var PASTA = 'MyHealthAdventure backups';
 var MAX_BYTES = 16 * 1024 * 1024;
 var NOME = /^diario-\d{4}-\d{2}-\d{2}-\d{6}-(auto|teste)-[0-9a-f]{8}\.diario$/;
 var MAX_REGISTOS = 400;
