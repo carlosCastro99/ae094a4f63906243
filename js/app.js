@@ -1,0 +1,104 @@
+import { getSettings, rawSettings } from './core/settings.js';
+import { h, errorText, today, isDate } from './core/util.js';
+import { icons } from './core/icons.js';
+import * as offline from './core/offline.js';
+import { initAuto } from './core/auto.js';
+import { render as hoje } from './views/hoje.js';
+import { render as foto } from './views/foto.js';
+import { render as tempo } from './views/tempo.js';
+import { render as backup } from './views/backup.js';
+import { mais, definicoes } from './views/mais.js';
+import { inicio } from './views/inicio.js';
+
+const app = document.getElementById('app'), nav = document.getElementById('nav'), banner = document.getElementById('banner'), upd = document.getElementById('update');
+
+// ---- erros sempre visíveis
+function showError(text) {
+  banner.hidden = false;
+  banner.replaceChildren(h('div', { role: 'alert' }, h('span', { class: 'grow' }, text), h('button', { type: 'button', class: 'btn-text', style: { color: 'inherit' }, onClick: () => { banner.hidden = true; } }, 'Fechar')));
+}
+window.addEventListener('db:error', e => showError(errorText(e.detail.error)));
+window.addEventListener('unhandledrejection', e => console.error(e.reason));
+
+// ---- rotas
+const TABS = [['hoje', 'Hoje', 'today'], ['foto', 'Foto', 'camera'], ['tempo', 'Tempo', 'time'], ['mais', 'Mais', 'more']];
+nav.append(h('div', null, TABS.map(([r, l, i]) => h('a', { href: '#' + r, dataset: { r } }, h('span', { html: icons[i], style: { display: 'contents' } }), l))));
+
+let extra = null, cleanup = null, seq = 0, shownDay = null;
+async function route() {
+  const my = ++seq;
+  const [name = 'hoje', ...params] = (location.hash.slice(1) || 'hoje').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  try { cleanup && cleanup(); } catch (e) { console.error(e); }
+  cleanup = null;
+  document.querySelectorAll('dialog.sheet').forEach(d => { d.close(); d.remove(); });
+  const s = await rawSettings();
+  if (my !== seq) return;
+  if (!s || !isDate(s.admissionDate)) {
+    nav.hidden = true; app.className = 'no-nav';
+    return inicio(app, () => { history.replaceState(null, '', '#hoje'); route(); }, s || {});
+  }
+  nav.hidden = false; app.className = '';
+  const views = { hoje, foto, tempo, backup, definicoes, mais: mais(extra) };
+  const root = h('div', { class: 'view', dataset: { view: name } });
+  const tab = TABS.some(t => t[0] === name) ? name : 'mais';
+  nav.querySelectorAll('a').forEach(a => a.dataset.r === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  shownDay = name === 'hoje' && !params[0] ? today() : null;
+  let c = null;
+  try {
+    if (views[name]) c = await views[name](root, params);
+    else if (extra && extra[name]) {
+      const inner = h('div');
+      root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, extra[name].title)), inner);
+      c = await extra[name].render(inner, params);
+    } else { location.replace('#hoje'); return; }
+  } catch (e) {
+    console.error(e);
+    root.replaceChildren(h('p', { class: 'note danger' }, 'Este ecrã não abriu: ' + (e.message || e) + '. Os teus dados não foram alterados. Fecha a app e volta a abri-la.'));
+  }
+  if (my !== seq) { typeof c === 'function' && c(); return; } // já se mudou de ecrã
+  cleanup = typeof c === 'function' ? c : null;
+  app.replaceChildren(root);
+  scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+// Passou da meia-noite com a app aberta: o ecrã "Hoje" muda para o novo dia, mas nunca a meio de escrita ou gravação.
+const midnight = () => {
+  if (document.hidden || !shownDay || shownDay === today()) return;
+  if (document.querySelector('dialog[open], #rec-stop') || /TEXTAREA|INPUT/.test(document.activeElement?.tagName || '')) return;
+  route();
+};
+document.addEventListener('visibilitychange', midnight);
+setInterval(midnight, 30000);
+
+// ---- teclado do iOS por cima dos painéis
+if (window.visualViewport) {
+  const vv = window.visualViewport, f = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+  vv.addEventListener('resize', f); vv.addEventListener('scroll', f);
+}
+
+// ---- versão nova: só por toque; ficheiros em falta: avisar
+async function drawUpdate() {
+  if (await offline.updateReady()) {
+    upd.hidden = false;
+    upd.replaceChildren(h('span', { class: 'grow' }, 'Há uma versão nova'), h('button', { type: 'button', class: 'btn-text', onClick: () => { upd.hidden = true; } }, 'Depois'), h('button', { type: 'button', class: 'btn-text', id: 'upd-now', onClick: offline.applyUpdate }, 'Atualizar'));
+  }
+  const r = await offline.readiness();
+  if (r.state === 'broken') showError(`Faltam ${r.missing.length} ficheiros da app neste telemóvel. Os teus dados estão intactos. Faz já um backup e vê Definições.`);
+}
+window.addEventListener('offline:state', drawUpdate);
+
+(async () => {
+  try { await getSettings(); }
+  catch (e) {
+    console.error(e);
+    app.replaceChildren(h('div', { class: 'stack' }, h('h1', null, 'A base de dados não abriu'), h('p', null, 'Não apagues a app nem os dados do Safari. Fecha a app por completo e volta a abri-la. Se estiveres em navegação privada, abre-a fora dela.'), h('p', { class: 'small muted' }, String(e.message || e)),
+      h('button', { type: 'button', class: 'btn btn-primary', onClick: () => location.reload() }, 'Tentar outra vez')));
+    return;
+  }
+  try { extra = (await import('./extra/index.js')).views; } catch (e) { console.warn('módulos extra indisponíveis', e); }
+  await route();
+  if ((await rawSettings())?.admissionDate) navigator.storage?.persist?.().catch(() => {});
+  initAuto();
+  await offline.init();
+  drawUpdate();
+})();

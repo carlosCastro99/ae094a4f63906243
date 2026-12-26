@@ -1,0 +1,1 @@
+face-api.esm.js e modelos: npm @vladmandic/face-api 1.7.15 (MIT; inclui TensorFlow.js, Apache-2.0)
