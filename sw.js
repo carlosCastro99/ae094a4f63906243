@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '841572b3', FILES = {
+const VERSION = '42d70ac3', FILES = {
  "css/app.css": "2638346eda83bf5e2bff8dcf98f381dacb1890fce69c2b572c5a378b0b1e1844",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
  "drive/Code.gs": "8e52a33c0acd8e798e5a096d8d5cd34b3dea7414c4c8a129499f0c991509e902",
@@ -17,7 +17,7 @@ const VERSION = '841572b3', FILES = {
  "js/core/backup.js": "504e64280a0ed61ff3c331b9bc400f248659db60a2baca3ec22c112a2fde830a",
  "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
  "js/core/db.js": "f0f626cae0a5dbddbbf6868b4e3bfa91156669b0e5b134513eab1f1cf42f2920",
- "js/core/exif.js": "443316c80d66bef8c7df7bdc2a1bb2e81ac50df1ef7f63193b154c8efbe28eee",
+ "js/core/exif.js": "8b4037e885c73bc7c60d16e81d3fa7a9333f58e268870cea88045b08b2cf8b01",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/icons.js": "c2c40e628ad32e6e1cbd01dbdde61bce6cedefcbe2615e65c6433f22b1a144cf",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
@@ -41,7 +41,7 @@ const VERSION = '841572b3', FILES = {
  "js/extra/timelapse.js": "f7413bd0ae21852933e2ce5780ed80c04ba0a5b5c498c7e1dad60b7141aad14f",
  "js/views/backup.js": "b3ce01284e22f2cb2fd71dbfd9bc8fa5ef9d21873626553e16bbadfcb7adbb11",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "a65cf08caa4117e83ee3f536265970573db134b2b46c20e263b8237e19a5298f",
+ "js/views/foto.js": "70e13ef523399793d49078dfd8a4ce3318bf6e1238d2f00d6b5d65bf323495dd",
  "js/views/hoje.js": "0f52d834850deb21cef7c19094eb69e6404ae13aa9a8ce59dae606d505058c9d",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/lembretes.js": "a797a8fd64cbafb9b3af72f6bc9a1720e33408b2089e482293156939298af0a6",

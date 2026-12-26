@@ -25,6 +25,12 @@ function tiff(v, base) {
   return { date: ok ? `${m[1]}-${m[2]}-${m[3]}` : null, time: ok ? `${m[4]}:${m[5]}` : null, orientation: out.orientation || 1 };
 }
 
+/** Data no nome do ficheiro (IMG-20260314-WA0001, 2026-03-14 at 10.22): recurso para fotos que perderam os metadados. */
+export function nameDate(name) {
+  const m = /(?:^|\D)((?:19|20)\d{2})([-_.]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d)/.exec(name || '');
+  return m ? `${m[1]}-${m[3]}-${m[4]}` : null;
+}
+
 /** -> {date:'YYYY-MM-DD'|null, time:'HH:MM'|null, orientation:1..8}. Nunca lança erro. */
 export async function readExif(file) {
   const none = { date: null, time: null, orientation: 1 };
