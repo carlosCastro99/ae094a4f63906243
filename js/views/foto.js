@@ -11,7 +11,16 @@ const PK = 'diario-pwa.foto.';
 const pref = { get: (k, d) => { try { return localStorage.getItem(PK + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(PK + k, v); } catch { /* só preferência */ } } };
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
-export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : isDate(params[0]) && params[0] <= today() ? gallery(root, params[0]) : camera(root); }
+export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : isDate(params[0]) && params[0] <= today() ? gallery(root, params[0]) : params[0] === 'camara' ? camera(root) : menu(root); }
+
+/** Entrada: a câmara só abre quando se pede. */
+async function menu(root) {
+  const n = (await byDate('photos', today())).filter(p => p.kind === 'diaria').length;
+  const opt = (id, href, icon, title, sub) => h('a', { class: 'card opt', id, href }, ico(icon), h('div', null, h('b', null, title), h('span', { class: 'small muted' }, sub)));
+  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Foto')), h('div', { class: 'stack' },
+    opt('go-camera', '#foto/camara', 'camera', 'Tirar foto', n ? `Hoje já tens ${plural(n, 'foto', 'fotos')}` : 'Ainda não tiraste a de hoje'),
+    opt('go-gallery', '#foto/galeria', 'images', 'Ver galeria', 'Ver, importar e escolher a melhor')));
+}
 
 /** Escolha feita pela pessoa: uma foto nova desse dia já não a substitui. */
 async function choose(p) { await setMainPhoto(p.id, p.date); await update('photos', p.id, c => c && ({ ...c, picked: true })); }
@@ -135,10 +144,6 @@ async function camera(root) {
       saveBtn, h('button', { type: 'button', class: 'btn btn-block', id: 'retake', onClick: () => { finish(); start(); } }, 'Repetir'));
     scrollTo(0, 0);
   }
-  const many = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'import-many', onChange: () => {
-    const f = [...many.files]; many.value = '';
-    if (f.length) importer(f, () => { location.hash = '#foto/galeria'; });
-  } });
   const vis = () => { document.hidden ? stop() : start(); };
   const onPageHide = () => stop();
   document.addEventListener('visibilitychange', vis);
@@ -147,9 +152,8 @@ async function camera(root) {
   drawTimer(); drawRef();
   live.append(frame,
     h('div', { class: 'shoot' }, timerBtn, shutter, h('a', { class: 'btn', href: '#foto/galeria', id: 'to-gallery' }, 'Galeria')),
-    refBox, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-many', onClick: () => many.click() }, ico('images'), 'Importar várias fotos'),
-    h('p', { class: 'small muted' }, 'Cada foto vai para o dia em que foi tirada.'), file, many);
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Foto do dia')), live, review);
+    refBox, file);
+  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Tirar foto')), live, review);
   start();
   return () => {
     gone = true; stop(); document.body.classList.remove('busy');
@@ -216,7 +220,7 @@ async function gallery(root, day = null) {
     });
   }
   root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: day ? (day === today() ? '#hoje' : '#hoje/' + day) : '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, day ? 'Fotos de ' + (day === today() ? 'hoje' : fmtDate(day, 'short')) : 'Galeria')),
-    h('div', { class: 'stack' }, day === today() ? h('a', { class: 'btn btn-primary btn-block', href: '#foto' }, ico('camera'), 'Tirar outra foto') : null, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), day ? 'Adicionar foto a este dia' : 'Importar várias fotos'),
+    h('div', { class: 'stack' }, day === today() ? h('a', { class: 'btn btn-primary btn-block', href: '#foto/camara' }, ico('camera'), 'Tirar outra foto') : null, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), day ? 'Adicionar foto a este dia' : 'Importar várias fotos'),
       h('p', { class: 'small muted' }, day ? 'Se escolheres várias, cada uma vai para o dia em que foi tirada. A app tenta pôr o rosto na posição das outras fotos.' : 'Escolhe várias de uma vez, também de antes do internamento. A data é lida de cada foto. A app tenta pôr o rosto na posição das outras fotos.'), input, box));
   await draw();
   return () => { gone = true; releaseUrls(urls); };

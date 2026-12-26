@@ -250,7 +250,7 @@ export function render(root) {
     if (!alive) return;
     if (photos.length < 2) {
       root.replaceChildren(h('div', { class: 'card empty stack' }, h('p', null, photos.length ? 'Há fotografia de 1 dia. Para o timelapse são precisos pelo menos 2 dias com fotografia.' : 'Ainda não há fotografias diárias. Para o timelapse são precisos pelo menos 2 dias com fotografia.'),
-        h('a', { class: 'btn btn-primary', href: '#foto' }, 'Tirar a fotografia de hoje')));
+        h('a', { class: 'btn btn-primary', href: '#foto/camara' }, 'Tirar a fotografia de hoje')));
       return;
     }
     root.replaceChildren(h('div', { class: 'stack' }, canvas, status, controls, exp, out));

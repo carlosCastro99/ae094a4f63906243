@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '4f28dfac', FILES = {
- "css/app.css": "5dfe7333c922d65124ace621a8ee9c31b5f381a95314fbd867ee9fe78af61ac2",
+const VERSION = '8b4bca8e', FILES = {
+ "css/app.css": "ba68090a42839e5f53830dcc8b838a2e3bd6a1e9b81d2c235f134dc2b244372c",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
  "drive/Code.gs": "a35f422dba47c6709a10a50a5d14cb6727b148dccf91549ee7c0a480e718c0de",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
@@ -39,11 +39,11 @@ const VERSION = '4f28dfac', FILES = {
  "js/extra/meds.js": "c38fca472c69f382b75382a167a02abf8a3c7571481a00f6381669c00df7ba40",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
  "js/extra/report.js": "209e4e2956435b5fda611234c5f13ec63ccc875a1d5903b25ddf4d4106c3579d",
- "js/extra/timelapse.js": "f7413bd0ae21852933e2ce5780ed80c04ba0a5b5c498c7e1dad60b7141aad14f",
+ "js/extra/timelapse.js": "27c98b3c32d225600419c7557106a015fca213154d6d709534652ecb44a4b736",
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "17cd309742252af9afa23fc38887b8a5f75dbbe163fcbce6a53f8572920896b0",
+ "js/views/foto.js": "1c61976c093f981071750fbaae5e828f5c9e1d28bacf278cc777a1a8ca96edf9",
  "js/views/hoje.js": "0f52d834850deb21cef7c19094eb69e6404ae13aa9a8ce59dae606d505058c9d",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/lembretes.js": "287a8016048ce6fb58924a2203fe46dc02053a7043ae5f08da9c84cd8b236f3d",
