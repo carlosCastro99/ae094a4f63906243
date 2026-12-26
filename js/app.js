@@ -8,6 +8,7 @@ import { render as foto } from './views/foto.js';
 import { render as tempo } from './views/tempo.js';
 import { render as backup } from './views/backup.js';
 import { mais, definicoes } from './views/mais.js';
+import { render as lembretes } from './views/lembretes.js';
 import { inicio } from './views/inicio.js';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav'), banner = document.getElementById('banner'), upd = document.getElementById('update');
@@ -46,7 +47,7 @@ async function route() {
     return inicio(app, () => { history.replaceState(null, '', '#hoje'); route(); }, s || {});
   }
   nav.hidden = false; app.className = '';
-  const views = { hoje, foto, tempo, backup, definicoes, mais: mais(extra) };
+  const views = { hoje, foto, tempo, backup, definicoes, lembretes, mais: mais(extra) };
   const root = h('div', { class: 'view', dataset: { view: name } });
   const tab = TABS.some(t => t[0] === name) ? name : 'mais';
   nav.querySelectorAll('a').forEach(a => a.dataset.r === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

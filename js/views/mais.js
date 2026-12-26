@@ -12,7 +12,7 @@ export function mais(extra) {
   return root => {
     root.append(h('div', { class: 'page-head' }, h('h1', null, 'Mais')), h('div', { class: 'stack' },
       extra ? h('nav', { class: 'list', 'aria-label': 'Ferramentas' }, Object.entries(extra).map(([k, v]) => link('#' + k, v.icon, v.title))) : h('p', { class: 'note warn' }, 'Medicação, análises e timelapse não abriram. Fecha a app e volta a abri-la.'),
-      h('nav', { class: 'list', 'aria-label': 'Dados e definições' }, link('#backup', icons.backup, 'Backup'), link('#definicoes', icons.gear, 'Definições')),
+      h('nav', { class: 'list', 'aria-label': 'Dados e definições' }, link('#lembretes', icons.bell, 'Lembretes'), link('#backup', icons.backup, 'Backup'), link('#definicoes', icons.gear, 'Definições')),
       h('div', { class: 'brand' }, h('img', { src: './icons/logo.svg', alt: '', width: 40, height: 40 }), h('b', null, 'MyHealthAdventure'))));
   };
 }
@@ -87,7 +87,8 @@ export async function definicoes(root) {
       h('label', { class: 'field' }, h('span', null, 'Com a app aberta, enviar'), every, h('span', { class: 'hint' }, 'Também envia ao abrir a app, ao voltar a ela e depois de cada foto.')),
       h('a', { class: 'btn btn-block', href: '#backup' }, 'Abrir o backup')),
     h('section', { class: 'card stack-s' }, h('h2', null, 'Lembretes'),
-      h('p', { class: 'small' }, 'Esta app não consegue enviar notificações com fiabilidade. Usa um alarme do iPhone: abre Relógio, Alarmes, toca em +, escolhe a hora e escreve "Diário" na etiqueta. Podes repeti-lo todos os dias.')),
+      h('p', { class: 'small' }, 'O Calendário do iPhone pode avisar-te todos os dias para registares a foto, o peso e as refeições.'),
+      h('a', { class: 'btn btn-block', href: '#lembretes' }, 'Abrir os lembretes')),
     h('section', { class: 'card stack' }, h('h2', null, 'A app neste telemóvel'), box.el, look, res, apply),
     h('section', { class: 'card stack-s' }, h('h2', null, 'Armazenamento'), store),
     isStandalone() ? null : h('p', { class: 'note warn' }, 'Estás a usar a app no Safari. Os dados daqui não passam para a app instalada no ecrã principal, a não ser por backup.')));
