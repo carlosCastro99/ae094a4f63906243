@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '2aa065bc', FILES = {
- "css/app.css": "96a488f36eb7f8d96b4795dafde8ca7c74123d7f8b4ac9f2cdfe3e15fd5e0e07",
+const VERSION = 'af66118d', FILES = {
+ "css/app.css": "1c00a366bdcc422310f0bb20ad40c0b755456c251d9b0576111e9ced1907556d",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
  "drive/Code.gs": "1bf2fb50c7219387af467414e005606bdccd6386c206d429c04e1b6c62908235",
  "drive/appsscript.json": "3c6f23c32c713e9360d15a581480eabade6214f4579daee0eebd30a5c78e4cff",
@@ -22,8 +22,8 @@ const VERSION = '2aa065bc', FILES = {
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
- "js/core/trail.js": "54b86f07167b8c726c033f1e22f18875012b9e74be474a0cc56b5a645463adc3",
- "js/core/util.js": "e6dbd9d98af696aeb50529fbbaa1d740cdc90c3ba20ddc1d34aec8c93656f1c8",
+ "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
+ "js/core/util.js": "6e1365b3f8b23fe1088504001b03d0ec3ee79e562f39653f387c835adeefcfeb",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
  "js/extra/common.js": "62d5c0605b8c7bf8921286cfe64d44068cc803671cbf0613e0c648d9cbd78050",
  "js/extra/index.js": "4cf821060443585f4b408ba505cb27b6374e511209bb554e00ce9fdd276e3c2c",
@@ -39,11 +39,11 @@ const VERSION = '2aa065bc', FILES = {
  "js/extra/timelapse.js": "cd5ab26b9ba4fecb1faf93e722471dad0aa2827c4ea296ecc20d0f04e4b0c7ea",
  "js/views/backup.js": "b3ce01284e22f2cb2fd71dbfd9bc8fa5ef9d21873626553e16bbadfcb7adbb11",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "ff8f18adf3064d3006f8ca4f4a1728b0343b319e5411ba3a01295f42f7565e5a",
- "js/views/hoje.js": "1c76dee1374b934e6369c39b287bfc14d30ab5f9efbc9ae17f453d0163d4ad68",
+ "js/views/foto.js": "640ea26681bf5a184814de2fd354ac57efce93df4ba8dea722ce8e6c88d97c93",
+ "js/views/hoje.js": "1fd4ed142f4299dac15f97ec141b6b8e3ea967fc38e485b1506a43e9bea66568",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/mais.js": "24d3fee4ebca341eb8fc5ae1d1863655a97678f322a39e424dd459d35ed203e3",
- "js/views/tempo.js": "6efcd64523c1ac6226034d4644f09ca15fdcbacab73d0baf8450952a26c5fe35",
+ "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",

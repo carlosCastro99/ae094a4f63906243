@@ -167,3 +167,5 @@ export const debounce = (fn, ms = 400) => {
 };
 export const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Liberta endereços de imagens só depois de os pedidos em curso acabarem. */
+export const releaseUrls = urls => { const l = [...urls]; setTimeout(() => l.forEach(u => URL.revokeObjectURL(u)), 8000); };

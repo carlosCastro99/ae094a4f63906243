@@ -1,6 +1,6 @@
 import { all, put, del, uuid, mainPhotosByDate } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural } from '../core/util.js';
+import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
 
@@ -13,7 +13,7 @@ export async function render(root) {
   async function draw() {
     const [days, measures, photos, events] = await Promise.all(['days', 'measures', 'photos', 'events'].map(x => all(x)));
     if (gone) return;
-    urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+    releaseUrls(urls); urls = [];
     const group = a => { const m = new Map(); for (const x of a) { if (!m.has(x.date)) m.set(x.date, []); m.get(x.date).push(x); } return m; };
     const byId = new Map(days.map(d => [d.id, d])), mains = mainPhotosByDate(photos), mm = group(measures), ee = group(events);
     const set = new Set([today(), ...byId.keys(), ...mm.keys(), ...ee.keys(), ...mains.keys()]);
@@ -60,7 +60,7 @@ export async function render(root) {
   }
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tempo'), h('button', { type: 'button', class: 'btn', id: 'add-event', onClick: () => eventSheet() }, 'Juntar evento')), list);
   await draw();
-  return () => { gone = true; urls.forEach(u => URL.revokeObjectURL(u)); };
+  return () => { gone = true; releaseUrls(urls); };
 }
 
 function summary(d, measures, s) {

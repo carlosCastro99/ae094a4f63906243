@@ -1,6 +1,6 @@
 import { get, put, update, del, byDate, all, uuid, mainPhoto } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText } from '../core/util.js';
+import { h, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText, releaseUrls } from '../core/util.js';
 import { dayTitles } from '../core/days.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
@@ -68,7 +68,7 @@ export async function render(root, [param] = []) {
     const ph = mainPhoto(await byDate('photos', date));
     const b = await backupStatus();
     status.replaceChildren(
-      h('a', { href: ph || !isToday ? '#foto/galeria' : '#foto', id: 'st-foto' }, ico('camera'), h('div', null, h('b', null, 'Foto do dia'), h('span', null, ph ? 'Feita' : 'Por fazer'))),
+      h('a', { href: !isToday ? '#foto/' + date : ph ? '#foto/galeria' : '#foto', id: 'st-foto' }, ico('camera'), h('div', null, h('b', null, 'Foto do dia'), h('span', null, ph ? 'Feita' : isToday ? 'Por fazer' : 'Adicionar'))),
       h('a', { href: '#backup', id: 'st-backup', class: b.warn ? 'warn' : '' }, ico('backup'), h('div', null, h('b', null, 'Backup'), h('span', null, b.text))));
     late.hidden = !b.late;
   };
@@ -345,6 +345,6 @@ export async function render(root, [param] = []) {
     window.removeEventListener('auto:state', onAuto);
     document.removeEventListener('visibilitychange', onHide);
     saveNote.flush(); stopRec && stopRec();
-    urls.forEach(u => URL.revokeObjectURL(u));
+    releaseUrls(urls);
   };
 }

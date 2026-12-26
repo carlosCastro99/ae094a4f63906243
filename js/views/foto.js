@@ -1,6 +1,6 @@
 import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMainPhoto } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, fmtDate, isDate, toast, sheet, confirmSheet, resizeImage, canvasBlob, errorText, plural } from '../core/util.js';
+import { h, today, nowTime, fmtDate, isDate, toast, sheet, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
 import { readExif } from '../core/exif.js';
 import { shareFile } from '../core/backup.js';
@@ -10,7 +10,7 @@ const PK = 'diario-pwa.foto.';
 const pref = { get: (k, d) => { try { return localStorage.getItem(PK + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(PK + k, v); } catch { /* só preferência */ } } };
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
-export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : camera(root); }
+export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : isDate(params[0]) && params[0] < today() ? gallery(root, params[0]) : camera(root); }
 
 /** Grava uma foto diária. Com makeMain passa a principal do dia; as outras ficam. */
 async function saveDaily({ blob, w, h: hh }, date, time, makeMain = true) {
@@ -143,21 +143,22 @@ async function camera(root) {
   return () => {
     gone = true; stop(); document.body.classList.remove('busy');
     document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', onPageHide);
-    urls.forEach(u => URL.revokeObjectURL(u));
+    releaseUrls(urls);
   };
 }
 
 // ---------------------------------------------------------------- galeria
-async function gallery(root) {
+/** Com day, mostra e recebe só as fotos desse dia passado. */
+async function gallery(root, day = null) {
   const settings = await getSettings(), events = await all('events');
   let urls = [], gone = false;
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const box = h('div', { class: 'stack' });
-  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'import', onChange: () => { const f = [...input.files]; if (f.length) importer(f, draw).finally(() => { input.value = ''; }); } });
+  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'import', onChange: () => { const f = [...input.files]; if (f.length) importer(f, draw, day).finally(() => { input.value = ''; }); } });
   async function draw() {
-    const photos = (await all('photos')).filter(p => p.kind === 'diaria');
+    const photos = (await all('photos')).filter(p => p.kind === 'diaria' && (!day || p.date === day));
     if (gone) return;
-    urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+    releaseUrls(urls); urls = [];
     const days = [...new Set(photos.map(p => p.date))].sort().reverse();
     box.replaceChildren(...(days.length ? days.map(d => {
       const list = photos.filter(p => p.date === d).sort((a, b) => a.time.localeCompare(b.time)), main = mainPhoto([...list]);
@@ -167,7 +168,7 @@ async function gallery(root) {
         h('div', { class: 'grid' }, list.map(p => h('button', { type: 'button', class: 'ph', dataset: { id: p.id }, 'aria-label': `Foto das ${p.time}${p.id === main.id ? ', principal' : ''}`, onClick: () => viewer(p, p.id === main.id, list.length) },
           h('img', { src: url(p.blob), alt: '', loading: 'lazy', decoding: 'async' }),
           list.length > 1 && p.id === main.id ? h('span', { class: 'tag' }, 'Principal') : null))));
-    }) : [h('div', { class: 'card empty' }, 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
+    }) : [h('div', { class: 'card empty' }, day ? 'Ainda não há foto deste dia.' : 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
   }
   function viewer(p, isMain, n) {
     const u = URL.createObjectURL(p.blob);
@@ -197,19 +198,19 @@ async function gallery(root) {
       } }]
     });
   }
-  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Galeria')),
-    h('div', { class: 'stack' }, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), 'Importar da fototeca'), input, box));
+  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: day ? '#hoje/' + day : '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, day ? 'Foto de ' + fmtDate(day, 'short') : 'Galeria')),
+    h('div', { class: 'stack' }, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), day ? 'Adicionar foto a este dia' : 'Importar da fototeca'), input, box));
   await draw();
-  return () => { gone = true; urls.forEach(u => URL.revokeObjectURL(u)); };
+  return () => { gone = true; releaseUrls(urls); };
 }
 
 // ---------------------------------------------------------------- importação
-async function importer(files, done) {
+async function importer(files, done, day = null) {
   const items = [], list = h('div', { class: 'stack' }), info = h('p', { role: 'status' }, 'A ler as fotos');
   const urls = [];
   let reading = true, aborted = false;
   const s = sheet({
-    title: 'Importar fotos', closeLabel: 'Cancelar', onClose: () => { aborted = true; urls.forEach(u => URL.revokeObjectURL(u)); },
+    title: 'Importar fotos', closeLabel: 'Cancelar', onClose: () => { aborted = true; releaseUrls(urls); },
     content: h('div', { class: 'stack' }, info, list),
     actions: [{ label: 'Guardar fotos', kind: 'primary', onClick: async () => {
       if (reading) return false;
@@ -236,10 +237,11 @@ async function importer(files, done) {
     try {
       const ex = await readExif(f), img = await resizeImage(f, 1600, 0.9), u = URL.createObjectURL(img.blob); urls.push(u);
       const known = ex.date && ex.date <= today();
-      const date = h('input', { type: 'date', max: today(), value: known ? ex.date : '' }), time = h('input', { type: 'time', value: known ? ex.time : '12:00' });
-      const dup = known && (await byDate('photos', ex.date)).some(p => p.kind === 'diaria' && p.time === ex.time);
+      const other = day && known && ex.date !== day;
+      const date = h('input', { type: 'date', max: today(), value: day || (known ? ex.date : '') }), time = h('input', { type: 'time', value: known ? ex.time : '12:00' });
+      const dup = known && !other && (await byDate('photos', ex.date)).some(p => p.kind === 'diaria' && p.time === ex.time);
       const it = { img, date, time };
-      const hint = h('p', { class: 'small' + (known && !dup ? ' muted' : ' note warn') }, dup ? 'Já existe uma foto deste dia e hora.' : known ? 'Data lida da foto. Confirma.' : 'Esta foto não traz data. Escolhe o dia.');
+      const hint = h('p', { class: 'small' + ((known || day) && !dup && !other ? ' muted' : ' note warn') }, dup ? 'Já existe uma foto deste dia e hora.' : other ? `Esta foto foi tirada a ${fmtDate(ex.date, 'short')}. Se guardares assim, fica em ${fmtDate(day, 'short')}.` : day && !known ? 'Esta foto não traz data. Fica no dia que escolheste.' : known ? 'Data lida da foto. Confirma.' : 'Esta foto não traz data. Escolhe o dia.');
       it.row = h('div', { class: 'imp', dataset: { imp: f.name } }, h('img', { src: u, alt: '' }), h('div', { class: 'stack-s' }, hint,
         h('label', { class: 'field' }, h('span', null, 'Dia'), date), h('label', { class: 'field' }, h('span', null, 'Hora'), time),
         h('button', { type: 'button', class: 'btn-text', style: { alignSelf: 'flex-start' }, onClick: () => { items.splice(items.indexOf(it), 1); it.row.remove(); btn.disabled = reading || !items.length; } }, 'Não importar esta')));
