@@ -19,7 +19,7 @@ const hasChoice = async date => (await byDate('photos', date)).some(p => p.kind 
 
 /** Grava uma foto diária. Com makeMain passa a principal do dia; as outras ficam. */
 async function saveDaily({ blob, w, h: hh, eyes = null }, date, time, makeMain = true) {
-  const p = await put('photos', { id: uuid(), date, time, kind: 'diaria', blob, w, h: hh, backedUp: false, eyes });
+  const p = await put('photos', { id: uuid(), date, time, kind: 'diaria', blob, w, h: hh, backedUp: false, eyes, main: makeMain });
   if (makeMain) await setMainPhoto(p.id, date);
   return p;
 }

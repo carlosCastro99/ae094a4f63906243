@@ -9,6 +9,7 @@ export const STORES = ['settings', 'days', 'measures', 'photos', 'audio', 'event
 const WITH_DATE = ['measures', 'photos', 'audio', 'events', 'doses', 'labs', 'questions'];
 // Nome com prefixo próprio: a origem (github.io) é partilhada com outros projetos.
 const NAME = 'diario-pwa', VERSION = 1;
+const BLOBS = ['photos', 'audio'];
 const KEYS = 'keys'; // interno: chave do backup. Nunca entra em STORES nem em backups.
 
 let dbp = null;
@@ -126,17 +127,51 @@ async function write(store, rec) {
   }
 }
 
+// O iOS pode recusar gravar outra vez um Blob que veio da própria base ("Error preparing Blob/File data..."), mesmo
+// que só mude outro campo do registo. Nesse caso repete-se tudo com os bytes copiados: primeiro num Blob novo, depois
+// como ArrayBuffer. Cada tentativa é uma transação inteira: se falhar, o que estava gravado fica como estava.
+const copies = async (store, ids) => {
+  const m = new Map();
+  for (const id of ids) {
+    const r = await run([store], 'readonly', tx => reqOut(tx.objectStore(store).get(id)));
+    if (!r || !(r.blob instanceof Blob)) continue;
+    const buf = await r.blob.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength !== r.blob.size) throw new Error('uma foto guardada não pôde ser lida');
+    m.set(id, { buf, type: r.blob.type });
+  }
+  return m;
+};
+async function rewrite(store, ids, fn) {
+  let map = null;
+  for (let level = 0; ; level++) {
+    const fix = r => {
+      const c = map && r.blob && map.get(r.id);
+      if (!c) return r;
+      if (level === 1) return { ...r, blob: new Blob([c.buf], { type: c.type }) };
+      const { blob, ...rest } = r;
+      return { ...rest, __buf: c.buf, __type: c.type };
+    };
+    try { return await run([store], 'readwrite', (tx, fail) => fn(tx, fail, fix)); }
+    catch (e) {
+      if (level === 2 || !BLOBS.includes(store) || (e && e.name === 'QuotaExceededError')) throw e;
+      if (!map) { map = await copies(store, await ids()); if (!map.size) throw e; }
+      console.warn('regravar com os bytes copiados', e);
+    }
+  }
+}
+
 /** Alteração atómica. fn(atual|undefined) devolve o novo registo (ou undefined para não gravar). */
 export async function update(store, id, fn, { touch = true } = {}) {
   let rec;
   try {
-    await run([store], 'readwrite', (tx, fail) => {
+    await rewrite(store, () => [id], (tx, fail, fix) => {
+      rec = undefined;
       const st = tx.objectStore(store), g = st.get(id);
       g.onsuccess = () => {
         try {
           const next = fn(g.result);
           if (!next) return;
-          rec = { ...next, id };
+          rec = fix({ ...next, id });
           if (touch || !rec.updatedAt) rec.updatedAt = Date.now();
           st.put(rec);
         } catch (e) { fail(e); }
@@ -167,9 +202,10 @@ export async function mergeAll(data) {
   if (!names.length) return count;
   const attempt = async useBuf => {
     Object.keys(count).forEach(k => { count[k] = 0; });
-    const prepared = {};
+    const prepared = {}, held = {}; // held: bytes das fotos que já cá estão e que o backup não traz
     for (const s of names) {
       prepared[s] = [];
+      held[s] = useBuf && BLOBS.includes(s) ? await copies(s, data[s].filter(r => !r.blob).map(r => r.id)) : new Map();
       for (const r of data[s]) prepared[s].push(useBuf && r.blob ? await toBuf(r) : r);
     }
     await run(names, 'readwrite', (tx, fail) => {
@@ -191,7 +227,8 @@ export async function mergeAll(data) {
               const next = { ...r };
               if (needsBlob && !rHas) {
                 if (!cHas) { count.missingBlob++; return; }
-                if (cur.blob) next.blob = cur.blob; else { next.__buf = cur.__buf; next.__type = cur.__type; }
+                const c = held[s].get(r.id);
+                if (c) { next.__buf = c.buf; next.__type = c.type; } else if (cur.blob) next.blob = cur.blob; else { next.__buf = cur.__buf; next.__type = cur.__type; }
               }
               st.put(next);
               cur ? count.updated++ : count.added++;
@@ -232,25 +269,27 @@ function mergeFields(a, b) {
  * items: ids, ou pares [id, updatedAt]; com par, só marca se o registo não mudou desde que foi copiado.
  */
 export async function markBackedUp(store, items, value = true) {
-  await run([store], 'readwrite', tx => {
+  // Aos poucos: se for preciso copiar os bytes, não ficam todas as fotos em memória ao mesmo tempo.
+  for (let i = 0; i < items.length; i += 8) await mark(store, items.slice(i, i + 8), value);
+  emit(store, null);
+}
+const mark = (store, items, value) => rewrite(store, () => items.map(it => Array.isArray(it) ? it[0] : it), (tx, fail, fix) => {
     const st = tx.objectStore(store);
     for (const it of items) {
       const [id, ver] = Array.isArray(it) ? it : [it, null], g = st.get(id);
-      g.onsuccess = () => { if (g.result && g.result.backedUp !== value && (ver == null || g.result.updatedAt === ver)) st.put({ ...g.result, backedUp: value }); };
+      g.onsuccess = () => { if (g.result && g.result.backedUp !== value && (ver == null || g.result.updatedAt === ver)) st.put(fix({ ...g.result, backedUp: value })); };
     }
   });
-  emit(store, null);
-}
 
 /** Uma só foto principal por dia. */
 export async function setMainPhoto(id, date) {
   try {
-    await run(['photos'], 'readwrite', tx => {
+    await rewrite('photos', async () => (await byDate('photos', date)).map(p => p.id), (tx, fail, fix) => {
       const st = tx.objectStore('photos'), g = st.index('date').getAll(date);
       g.onsuccess = () => {
         for (const p of g.result) {
           const main = p.id === id;
-          if (p.kind === 'diaria' && !!p.main !== main) st.put({ ...p, main, updatedAt: Date.now() });
+          if (p.kind === 'diaria' && !!p.main !== main) st.put(fix({ ...p, main, updatedAt: Date.now() }));
         }
       };
     });
