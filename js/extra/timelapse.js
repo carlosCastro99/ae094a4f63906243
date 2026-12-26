@@ -41,7 +41,7 @@ export function drawFrame(ctx, im, eyes, target, lines, W, H) {
 }
 
 export function render(root) {
-  let alive = true, photos = [], cfg = { speed: 4, caption: true, align: true, tried: {} }, set = {}, events = [], target = null;
+  let alive = true, photos = [], cfg = { speed: 4, caption: true, align: true, before: true, tried: {} }, set = {}, events = [], target = null, early = 0;
   let playing = false, timer = 0, idx = 0, drawSeq = 0, exporting = null, result = null, videoUrl = null, saving = false;
   const canvas = h('canvas', { class: 'x-tl', width: OUT.w / 2, height: OUT.h / 2, role: 'img', 'aria-label': 'Pré-visualização do timelapse' });
   const ctx = canvas.getContext('2d');
@@ -60,6 +60,9 @@ export function render(root) {
     if (!alive) return;
     cfg = { ...cfg, ...p, tried: p.tried || {} }; set = s; events = ev;
     photos = [...mainPhotosByDate(list).values()].map(({ blob, ...m }) => m);
+    const since = set.admissionDate ? photos.filter((p) => p.date >= set.admissionDate) : photos;
+    early = photos.length - since.length;
+    if (!cfg.before && since.length > 1) photos = since;
     idx = Math.min(idx, Math.max(0, photos.length - 1));
     retarget();
   };
@@ -107,6 +110,7 @@ export function render(root) {
       h('div', { class: 'row' }, play, h('input', { type: 'range', class: 'grow x-range', min: 0, max: n - 1, step: 1, value: idx, 'aria-label': 'Escolher a fotografia', onInput: (e) => { stopPlay(); idx = Number(e.target.value); show(); } })),
       h('div', { class: 'field' }, h('span', null, 'Velocidade'), h('div', { class: 'x-grid2' }, SPEEDS.map(([v, l]) => chip(`${l} (${v}/s)`, cfg.speed === v, () => setCfg({ speed: v }))))),
       h('div', { class: 'x-grid2' }, chip('Legenda', cfg.caption, () => setCfg({ caption: !cfg.caption })), chip('Alinhar rosto', cfg.align, () => setCfg({ align: !cfg.align }))),
+      early > 0 && (photos.length - early > 1 || !cfg.before) && chip('Incluir fotos de antes do internamento', cfg.before, async () => { stopPlay(); await setCfg({ before: !cfg.before }); await load(); drawControls(); drawExport(); show(); autoAlign(); }),
       cfg.align && h('p', { class: 'muted small' }, `${aligned} de ${plural(n, 'fotografia alinhada', 'fotografias alinhadas')}.${aligned < n ? ' As outras entram tal como foram tiradas; podes marcar os olhos à mão.' : ''}`),
       cfg.align && btn('Ajustar o alinhamento', openList, 'block')].filter(Boolean));
   }

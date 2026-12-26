@@ -1,6 +1,6 @@
-import { get, put, update, del, byDate, all, uuid, mainPhoto } from '../core/db.js';
+import { get, put, update, del, byDate, all, uuid } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText, releaseUrls } from '../core/util.js';
+import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText, releaseUrls } from '../core/util.js';
 import { dayTitles } from '../core/days.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
@@ -54,6 +54,7 @@ export async function render(root, [param] = []) {
   // ---- cabeçalho
   const t = await dayTitles(date, settings);
   const head = [h('header', { class: 'hero' },
+    h('div', { class: 'hero-brand' }, h('img', { src: './icons/logo.svg', alt: '', width: 32, height: 32 }), h('b', null, 'MyHealthAdventure')),
     h('div', { class: 'day-head' },
       h('button', { type: 'button', 'aria-label': 'Dia anterior', html: icons.left, onClick: () => go(addDays(date, -1)) }),
       h('div', { class: 'date' }, (isToday ? 'Hoje, ' : '') + fmtDate(date)),
@@ -65,10 +66,10 @@ export async function render(root, [param] = []) {
   // ---- foto e backup
   const status = h('div', { class: 'status' });
   const drawStatus = async () => {
-    const ph = mainPhoto(await byDate('photos', date));
+    const n = (await byDate('photos', date)).filter(p => p.kind === 'diaria').length;
     const b = await backupStatus();
     status.replaceChildren(
-      h('a', { href: !isToday ? '#foto/' + date : ph ? '#foto/galeria' : '#foto', id: 'st-foto' }, ico('camera'), h('div', null, h('b', null, 'Foto do dia'), h('span', null, ph ? 'Feita' : isToday ? 'Por fazer' : 'Adicionar'))),
+      h('a', { href: n || !isToday ? '#foto/' + date : '#foto', id: 'st-foto' }, ico('camera'), h('div', null, h('b', null, 'Foto do dia'), h('span', null, n ? plural(n, 'foto', 'fotos') : isToday ? 'Por fazer' : 'Adicionar'))),
       h('a', { href: '#backup', id: 'st-backup', class: b.warn ? 'warn' : '' }, ico('backup'), h('div', null, h('b', null, 'Backup'), h('span', null, b.text))));
     late.hidden = !b.late;
   };

@@ -18,8 +18,11 @@ export function loadFace() {
 }
 const mean = (ps) => ({ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length });
 
-/** source: imagem ou canvas desenhável, com dimensões w x h. Devolve {l,r} normalizado, ou null se não encontrar. */
-export async function findEyes(source, w, h) {
+/** Maior rosto: {l,r} normalizado, ou null se não encontrar. source: imagem ou canvas com dimensões w x h. */
+export const findEyes = async (source, w, h) => (await findFaces(source, w, h, 0.05))[0] ?? null;
+
+/** Todos os rostos, do maior para o menor: [{l,r}] normalizados. min: distância mínima entre olhos, em fração da largura. */
+export async function findFaces(source, w, h, min = 0.02) {
   const api = await loadFace();
   const canvas = document.createElement('canvas');
   try {
@@ -35,15 +38,14 @@ export async function findEyes(source, w, h) {
       const found = await api.detectAllFaces(canvas, new api.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.4 })).withFaceLandmarks();
       if (!found.length) continue;
       const area = (f) => f.detection.box.width * f.detection.box.height;
-      const f = found.reduce((a, b) => (area(b) > area(a) ? b : a));
-      const a = mean(f.landmarks.getLeftEye()), b = mean(f.landmarks.getRightEye());
       const norm = (p) => ({ x: (p.x - mx) / iw, y: (p.y - my) / ih });
-      const [l, r] = a.x <= b.x ? [norm(a), norm(b)] : [norm(b), norm(a)];
-      const dist = Math.hypot((r.x - l.x) * iw, (r.y - l.y) * ih);
-      const inside = [l, r].every((p) => p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1);
-      if (inside && dist > iw * 0.05) return { l, r };
+      const good = found.sort((a, b) => area(b) - area(a)).map((f) => {
+        const a = mean(f.landmarks.getLeftEye()), b = mean(f.landmarks.getRightEye());
+        return a.x <= b.x ? { l: norm(a), r: norm(b) } : { l: norm(b), r: norm(a) };
+      }).filter(({ l, r }) => [l, r].every((p) => p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1) && Math.hypot((r.x - l.x) * iw, (r.y - l.y) * ih) > iw * min);
+      if (good.length) return good;
     }
-    return null;
+    return [];
   } finally { canvas.width = canvas.height = 0; }
 }
 export const tensorCount = async () => (await loadFace()).tf.memory().numTensors;

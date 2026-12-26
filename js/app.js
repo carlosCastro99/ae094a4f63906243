@@ -12,6 +12,14 @@ import { inicio } from './views/inicio.js';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav'), banner = document.getElementById('banner'), upd = document.getElementById('update');
 
+// ---- ecrã de abertura: sai quando o primeiro ecrã estiver desenhado (ou ao fim de 8 s, por CSS)
+new MutationObserver((_, o) => {
+  if (!app.childElementCount) return;
+  o.disconnect();
+  const s = document.getElementById('splash');
+  if (s) { s.classList.add('off'); setTimeout(() => s.remove(), 300); }
+}).observe(app, { childList: true });
+
 // ---- erros sempre visíveis
 function showError(text) {
   banner.hidden = false;

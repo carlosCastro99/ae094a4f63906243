@@ -23,7 +23,7 @@ export function fmtDate(s, style = 'long') {
   const [y, m, d] = s.split('-').map(Number);
   if (style === 'short') return `${p2(d)}.${p2(m)}.${y}`;
   if (style === 'medium') return `${d} de ${MO[m - 1]} de ${y}`;
-  return `${WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} de ${MO[m - 1]}`;
+  return `${WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} de ${MO[m - 1]}${y === new Date().getFullYear() ? '' : ` de ${y}`}`;
 }
 /** Dia de internamento: o próprio dia da entrada é 1. Antes da entrada, ou sem data definida: null. */
 export const dayNumber = (date, admission) => { if (!isDate(admission) || !isDate(date)) return null; const n = diffDays(admission, date) + 1; return n >= 1 ? n : null; };
