@@ -1,4 +1,5 @@
 import { getSettings, rawSettings } from './core/settings.js';
+import { install, logError } from './core/errlog.js';
 import { h, errorText, today, isDate } from './core/util.js';
 import { icons } from './core/icons.js';
 import * as offline from './core/offline.js';
@@ -8,9 +9,11 @@ import { render as foto } from './views/foto.js';
 import { render as tempo } from './views/tempo.js';
 import { render as backup } from './views/backup.js';
 import { mais, definicoes } from './views/mais.js';
+import { render as erros } from './views/erros.js';
 import { render as lembretes, syncReminders } from './views/lembretes.js';
 import { inicio } from './views/inicio.js';
 
+install();
 const app = document.getElementById('app'), nav = document.getElementById('nav'), banner = document.getElementById('banner'), upd = document.getElementById('update');
 
 // ---- ecrã de abertura: sai quando o primeiro ecrã estiver desenhado (ou ao fim de 8 s, por CSS)
@@ -23,6 +26,7 @@ new MutationObserver((_, o) => {
 
 // ---- erros sempre visíveis
 function showError(text) {
+  logError(text);
   banner.hidden = false;
   banner.replaceChildren(h('div', { role: 'alert' }, h('span', { class: 'grow' }, text), h('button', { type: 'button', class: 'btn-text', style: { color: 'inherit' }, onClick: () => { banner.hidden = true; } }, 'Fechar')));
 }
@@ -47,7 +51,7 @@ async function route() {
     return inicio(app, () => { history.replaceState(null, '', '#hoje'); route(); }, s || {});
   }
   nav.hidden = false; app.className = '';
-  const views = { hoje, foto, tempo, backup, definicoes, lembretes, mais: mais(extra) };
+  const views = { hoje, foto, tempo, backup, definicoes, lembretes, erros, mais: mais(extra) };
   const root = h('div', { class: 'view', dataset: { view: name } });
   const tab = TABS.some(t => t[0] === name) ? name : 'mais';
   nav.querySelectorAll('a').forEach(a => a.dataset.r === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

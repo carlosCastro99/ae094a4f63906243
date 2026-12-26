@@ -17,6 +17,7 @@ const MSG = {
   recusada: 'As notificações estão bloqueadas. Liga-as em Definições do iPhone, Notificações, na app.',
   suporte: 'Este telemóvel só permite notificações na app instalada no ecrã principal, com iOS 16.4 ou mais recente.',
   expirou: 'O iPhone deixou de aceitar os avisos. Desliga e volta a ativar.',
+  permissao: 'O script não tem todas as autorizações. No Google, corre a função setup e aceita todas, com todas as caixas marcadas.',
   envio: 'A Apple recusou o aviso.'
 };
 export class PushError extends Error { constructor(code, extra) { super((MSG[code] || `O script deu erro (${code}).`) + (extra ? ` (${extra})` : '')); this.code = code; } }

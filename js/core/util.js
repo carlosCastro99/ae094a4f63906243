@@ -1,4 +1,5 @@
 // Datas locais, DOM e pequenos componentes partilhados.
+import { logError, copyText } from './errlog.js';
 const p2 = n => String(n).padStart(2, '0');
 export const localDate = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 export const today = () => localDate(new Date());
@@ -71,11 +72,16 @@ function toastHost() {
 }
 /** toast('Guardado') ; kind: 'ok' | 'warn' | 'danger' */
 export function toast(msg, kind = '') {
-  const t = h('div', { class: 'toast ' + kind }, msg);
+  const t = h('div', { class: 'toast ' + kind }, h('span', { class: 'grow' }, msg));
+  if (kind === 'danger') {
+    logError(msg);
+    const b = h('button', { type: 'button', class: 'btn-text', onClick: async () => { b.textContent = await copyText(msg) ? 'Copiado' : 'Não copiou'; } }, 'Copiar');
+    t.append(b);
+  }
   const host = toastHost();
   host.querySelectorAll('.toast:not(.danger)').forEach(x => x.remove()); // um aviso de cada vez, para não tapar botões
   host.append(t);
-  setTimeout(() => t.remove(), kind === 'danger' ? 8000 : 3200);
+  setTimeout(() => t.remove(), kind === 'danger' ? 15000 : 3200);
   return t;
 }
 

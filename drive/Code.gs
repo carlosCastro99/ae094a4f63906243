@@ -15,6 +15,8 @@ var NOME = /^diario-\d{4}-\d{2}-\d{2}-\d{6}-(auto|teste)-[0-9a-f]{8}\.diario$/;
 var MAX_REGISTOS = 400;
 
 function setup() {
+  // Se faltar alguma autorização (o Google deixa recusar uma a uma), para aqui e volta a pedi-la.
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('pasta')) {
     var f = Drive.Files.create({ name: PASTA, mimeType: 'application/vnd.google-apps.folder' }, null, { fields: 'id' });
@@ -57,7 +59,7 @@ function receber_(e) {
   if (!m || typeof m !== 'object' || !igual_(m.secret, p.getProperty('segredo'))) return { ok: false, error: 'segredo' };
   if (typeof m.acao === 'string') { // o segredo já foi confirmado: pode dizer-se à app o que falhou
     try { return lembretes_(m, p); }
-    catch (err) { console.error(err && err.message); return { ok: false, error: 'interno', detalhe: String(err && err.message).slice(0, 200) }; }
+    catch (err) { console.error(err && err.message); return { ok: false, error: /permission|authoriz|autoriza|permiss/i.test(String(err && err.message)) ? 'permissao' : 'interno', detalhe: String(err && err.message).slice(0, 200) }; }
   }
   if (typeof m.name !== 'string' || !NOME.test(m.name)) return { ok: false, error: 'nome' };
   if (typeof m.data !== 'string' || typeof m.sha256 !== 'string') return { ok: false, error: 'formato' };

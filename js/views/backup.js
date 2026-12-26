@@ -1,5 +1,6 @@
 import { all, STORES } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
+import { logError } from '../core/errlog.js';
 import { h, toast, sheet, confirmSheet, plural, localDate, today, diffDays } from '../core/util.js';
 import { icons } from '../core/icons.js';
 import { storedKey, setPhrase, checkPhrase, normPhrase, planBackup, buildPart, confirmPart, shareFile, restore, exportZip, pendingBlobs, PhraseError } from '../core/backup.js';
@@ -148,7 +149,7 @@ async function autoSheet(done) {
       h('label', { class: 'field' }, h('span', null, 'Endereço'), url), h('label', { class: 'field' }, h('span', null, 'Segredo'), secret, h('span', { class: 'hint' }, 'Quem tiver o endereço e o segredo pode pôr ficheiros nessa pasta, mas não os consegue ler nem apagar.')), out),
     actions: [{ label: 'Testar e ligar', kind: 'primary', onClick: async () => {
       const u = url.value.trim(), k = secret.value.trim() || cur.secret || '';
-      const bad = t => { out.className = 'note danger'; out.textContent = t; out.scrollIntoView({ block: 'nearest' }); return false; };
+      const bad = t => { logError(t); out.className = 'note danger'; out.textContent = t; out.scrollIntoView({ block: 'nearest' }); return false; };
       if (!validUrl(u)) return bad('O endereço tem de ser como https://script.google.com/macros/s/…/exec.');
       if (k.length < 32) return bad('O segredo está incompleto.');
       out.className = 'note'; out.textContent = 'A enviar um ficheiro de teste cifrado'; out.scrollIntoView({ block: 'nearest' });

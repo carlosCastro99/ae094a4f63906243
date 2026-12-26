@@ -54,9 +54,10 @@ export async function render(root) {
     if (gone) return;
     box.replaceChildren(h('h2', null, 'Notificações'), ...(p.on ? [
       h('p', { class: p.error ? 'note danger' : '', id: 'rem-status' }, p.error || 'Ligadas. Recebes o aviso mesmo com a app fechada.'),
+      p.error ? h('a', { class: 'btn btn-block', href: '#erros' }, 'Ver e copiar o erro') : null,
       btn('rem-test', 'Enviar notificação de teste', async () => { await test(); toast('Enviada. Deve chegar em segundos.', 'ok'); }),
       btn('rem-off', 'Desligar', async () => { if (await confirmSheet({ title: 'Desligar os lembretes?', text: 'Deixas de receber os avisos diários.', ok: 'Desligar' })) await disable(); })
-    ] : [
+    ].filter(Boolean) : [
       h('p', { id: 'rem-status' }, 'Desligadas.'),
       btn('rem-go', 'Ativar notificações', async () => { await enable(list); toast('Notificações ligadas', 'ok'); }, 'btn-primary')]));
   }
