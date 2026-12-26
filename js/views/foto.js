@@ -1,6 +1,6 @@
 import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMainPhoto } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, fmtDate, isDate, toast, sheet, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
+import { h, today, nowTime, fmtDate, isDate, toast, sheet, zoom, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
 import { readExif, nameDate } from '../core/exif.js';
 import { openFile, faces, faceThumb, frame } from '../core/frame.js';
@@ -177,11 +177,15 @@ async function gallery(root, day = null) {
       return h('section', { class: 'stack-s', dataset: { day: d } },
         h('div', null, h('h3', null, fmtDate(d)), h('div', { class: 'small muted' }, [t.n ? t.main : null, t.tr ? t.sub : null].filter(Boolean).join(', '))),
         list.length > 1 ? h('p', { class: 'small muted' }, 'Toca na estrela da melhor foto. É essa que entra no timelapse.') : null,
-        h('div', { class: 'grid' }, list.map(p => h('div', { class: 'ph-w' }, h('button', { type: 'button', class: 'ph', dataset: { id: p.id }, 'aria-label': `Foto das ${p.time}${p.id === main.id ? ', principal' : ''}`, onClick: () => viewer(p, p.id === main.id, list.length) },
+        h('div', { class: 'grid' }, list.map(p => h('div', { class: 'ph-w' }, h('button', { type: 'button', class: 'ph', dataset: { id: p.id }, 'aria-label': `Foto das ${p.time}${p.id === main.id ? ', principal' : ''}`, onClick: () => big(p, p.id === main.id, list.length) },
           h('img', { src: url(p.blob), alt: '', loading: 'lazy', decoding: 'async' }),
           list.length > 1 && p.id === main.id ? h('span', { class: 'tag' }, 'Principal') : null),
         list.length > 1 ? h('button', { type: 'button', class: 'star', 'aria-pressed': String(p.id === main.id), 'aria-label': `Usar a foto das ${p.time} como principal`, html: icons.star, onClick: async () => { try { await choose(p); await draw(); } catch (e) { toast(errorText(e), 'danger'); } } }) : null))));
     }) : [h('div', { class: 'card empty' }, day ? 'Ainda não há foto deste dia.' : 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
+  }
+  function big(p, isMain, n) {
+    const u = URL.createObjectURL(p.blob);
+    zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
   }
   function viewer(p, isMain, n) {
     const u = URL.createObjectURL(p.blob);
@@ -309,7 +313,8 @@ async function importer(files, done, day = null) {
       it.more = h('details', null, h('summary', { style: { minHeight: '44px', lineHeight: '44px', color: 'var(--accent)', fontWeight: '600' } }, 'Alterar'), h('div', { class: 'stack-s' }, opts,
         h('label', { class: 'field' }, h('span', null, 'Dia'), date), h('label', { class: 'field' }, h('span', null, 'Hora'), time)));
       it.more.open = doubt && !dup;
-      it.row = h('div', { class: 'imp', dataset: { imp: f.name }, style: { order: doubt ? '0' : '1' } }, pic, h('div', { class: 'stack-s' }, when, hint, it.more, drop));
+      it.row = h('div', { class: 'imp', dataset: { imp: f.name }, style: { order: doubt ? '0' : '1' } },
+        h('button', { type: 'button', class: 'imp-pic', 'aria-label': 'Ver a foto em grande', onClick: () => zoom({ src: pic.src, title: when.textContent, alt: 'Foto a importar' }) }, pic), h('div', { class: 'stack-s' }, when, hint, it.more, drop));
       drawDrop(); items.push(it); list.append(it.row);
     } catch (e) { failed++; console.warn(e); list.append(h('p', { class: 'note danger' }, `Não foi possível abrir "${f.name}". Não será importada.`)); }
   }

@@ -119,6 +119,19 @@ export function sheet({ title, content, actions = [], onClose, closeLabel = 'Fec
   dlg.querySelector('h2').focus({ preventScroll: true }); // não abrir logo o teclado
   return { el: dlg, close, buttons };
 }
+/** Foto em ecrã inteiro. Fecha ao tocar na foto. options: ação extra, depois de fechar. */
+export function zoom({ src, title, alt = '', options, onClose }) {
+  const close = () => { if (!dlg.isConnected) return; dlg.close(); dlg.remove(); onClose && onClose(); };
+  const dlg = h('dialog', { class: 'zoom', 'aria-label': title },
+    h('img', { src, alt, onClick: close }),
+    h('div', { class: 'zoom-bar' }, h('b', { class: 'grow' }, title),
+      options && h('button', { type: 'button', class: 'btn', onClick: () => { close(); options(); } }, 'Opções'),
+      h('button', { type: 'button', class: 'btn', onClick: close }, 'Fechar')));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
 export function confirmSheet({ title, text, ok = 'Confirmar', cancel = 'Cancelar', danger = false }) {
   return new Promise(resolve => {
     let yes = false;

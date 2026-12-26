@@ -39,7 +39,7 @@ async function route() {
   const [name = 'hoje', ...params] = (location.hash.slice(1) || 'hoje').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
   try { cleanup && cleanup(); } catch (e) { console.error(e); }
   cleanup = null;
-  document.querySelectorAll('dialog.sheet').forEach(d => { d.close(); d.remove(); });
+  document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); });
   const s = await rawSettings();
   if (my !== seq) return;
   if (!s || !isDate(s.admissionDate)) {
