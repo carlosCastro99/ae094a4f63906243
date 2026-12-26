@@ -55,7 +55,10 @@ function receber_(e) {
   try { m = JSON.parse(texto); } catch (x) { return { ok: false, error: 'formato' }; }
   var p = PropertiesService.getScriptProperties();
   if (!m || typeof m !== 'object' || !igual_(m.secret, p.getProperty('segredo'))) return { ok: false, error: 'segredo' };
-  if (typeof m.acao === 'string') return lembretes_(m, p);
+  if (typeof m.acao === 'string') { // o segredo já foi confirmado: pode dizer-se à app o que falhou
+    try { return lembretes_(m, p); }
+    catch (err) { console.error(err && err.message); return { ok: false, error: 'interno', detalhe: String(err && err.message).slice(0, 200) }; }
+  }
   if (typeof m.name !== 'string' || !NOME.test(m.name)) return { ok: false, error: 'nome' };
   if (typeof m.data !== 'string' || typeof m.sha256 !== 'string') return { ok: false, error: 'formato' };
 

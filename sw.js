@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'b115c125', FILES = {
+const VERSION = '69a4de91', FILES = {
  "css/app.css": "493bc1aed4121308ba1d90dd925680ef5fffdb9d2ad972b10b43f2de33b62af0",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
- "drive/Code.gs": "8e52a33c0acd8e798e5a096d8d5cd34b3dea7414c4c8a129499f0c991509e902",
+ "drive/Code.gs": "421503f956b0f4968da7b1c39661fe0aa49e1efedd5d141de6777b69e445ec33",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
