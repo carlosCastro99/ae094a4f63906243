@@ -7,6 +7,7 @@ import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
 import { feverAlarm, FEVER_NOTE } from './fever.js';
 import { backupStatus, runBackup } from './backup.js';
+import { getVisits, byTime } from '../core/visitas.js';
 
 export const SYMPTOMS = [
   ['dor', 'Dor', 'Sem dor', 'A pior possível'],
@@ -77,6 +78,19 @@ export async function render(root, [param] = []) {
     h('button', { type: 'button', class: 'btn btn-block', onClick: () => runBackup({}, drawStatus) }, 'Fazer backup manual'));
   const onAuto = () => { if (!gone) drawStatus(); };
   window.addEventListener('auto:state', onAuto);
+
+  // ---- visitas de hoje, pela última cópia guardada
+  const guests = h('div', { class: 'status', hidden: true });
+  const drawGuests = async () => {
+    const v = await getVisits(), l = v.marcacoes || [], who = l.filter(m => m.dia === date && m.estado === 'ok').sort(byTime), wait = l.filter(m => m.estado === 'pedido' && m.dia >= date).length;
+    if (gone) return;
+    guests.hidden = !isToday || !(who.length || wait);
+    guests.replaceChildren(h('a', { href: '#visitas', id: 'st-visitas', style: { gridColumn: '1 / -1' } }, ico('people'), h('div', null, h('b', null, 'Visitas'),
+      who.length ? h('span', null, 'Hoje: ' + who.map(m => `${m.nome}${m.n > 1 ? ` (${m.n})` : ''}, ${m.hora} às ${m.ate}`).join('; ')) : null,
+      wait ? h('span', null, plural(wait, 'pedido por aprovar', 'pedidos por aprovar')) : null)));
+  };
+  window.addEventListener('visitas:state', drawGuests);
+  drawGuests();
 
   // ---- sintomas
   const pad = (key, val, onPick) => h('div', { class: 'pad', role: 'group', 'aria-label': key },
@@ -339,11 +353,12 @@ export async function render(root, [param] = []) {
   drawSymptoms(); drawTransit(); drawFluids(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
-  root.append(...head, h('div', { class: 'stack' }, status, late, body));
+  root.append(...head, h('div', { class: 'stack' }, status, guests, late, body));
 
   return () => {
     gone = true;
     window.removeEventListener('auto:state', onAuto);
+    window.removeEventListener('visitas:state', drawGuests);
     document.removeEventListener('visibilitychange', onHide);
     saveNote.flush(); stopRec && stopRec();
     releaseUrls(urls);
