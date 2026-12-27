@@ -16,12 +16,13 @@ export const active = m => m.estado === 'ok' || m.estado === 'pedido';
 export const byTime = (a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora);
 export const linkOf = async v => { const { url } = await getAuto(); return v.codigo && url ? `${url}?v=${v.codigo}` : ''; };
 
-/** acao: '', 'config', 'semana', 'reservar', 'link', 'mudar'. Devolve sempre o estado completo e guarda-o. */
+/** acao: '', 'config', 'semana', 'reservar', 'link', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */
 export async function visits(acao = '', msg = {}) {
   const { url } = await getAuto(), fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let a;
   try { a = await post({ acao: 'visitas' + (acao && '-' + acao), url, fuso, ...msg }); }
   catch (e) {
+    if (acao === 'eliminar' && e.code === 'formato') return visits('mudar', { ...msg, estado: 'cancelada' }); // script de antes de haver 'eliminar'
     const code = e.code === 'formato' && !acao ? 'antigo' : e.code; // o script antigo responde 'formato' ao que não conhece
     throw MSG[code] ? Object.assign(new Error(MSG[code]), { code }) : e;
   }

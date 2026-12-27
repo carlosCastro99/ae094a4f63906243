@@ -396,11 +396,15 @@ function visitas_(m, p) {
       else if (m.estado !== 'ok' && m.estado !== 'cancelada') erro = 'formato';
       else if (!ativa_(v)) erro = 'mudou'; // a pessoa desmarcou entretanto
       else { v.estado = m.estado; p.setProperty('v:' + v.id, JSON.stringify(v)); }
+    } else if (m.acao === 'visitas-eliminar') { // sai da lista do dono; o link da pessoa continua a dizer que foi cancelada
+      var x = JSON.parse((/^[0-9a-f]{8}$/.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
+      if (!x) erro = 'desapareceu';
+      else { if (ativa_(x)) x.estado = 'cancelada'; x.oculta = true; p.setProperty('v:' + x.id, JSON.stringify(x)); }
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
     return { ok: true, config: config_(p), codigo: p.getProperty('v-codigo'), abertos: abertos_(p), push: !!p.getProperty('lembretes'),
-      marcacoes: marcacoes_(p).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva }; }) };
+      marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva }; }) };
   });
 }
 

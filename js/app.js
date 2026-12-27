@@ -12,7 +12,7 @@ import { mais, definicoes } from './views/mais.js';
 import { render as erros } from './views/erros.js';
 import { render as lembretes, syncReminders } from './views/lembretes.js';
 import { render as visitas } from './views/visitas.js';
-import { syncVisits } from './core/visitas.js';
+import { syncVisits, getVisits } from './core/visitas.js';
 import { inicio } from './views/inicio.js';
 
 install();
@@ -36,8 +36,16 @@ window.addEventListener('db:error', e => showError(errorText(e.detail.error)));
 window.addEventListener('unhandledrejection', e => console.error(e.reason));
 
 // ---- rotas
-const TABS = [['hoje', 'Hoje', 'today'], ['foto', 'Foto', 'camera'], ['tempo', 'Tempo', 'time'], ['mais', 'Mais', 'more']];
+const TABS = [['hoje', 'Hoje', 'today'], ['foto', 'Foto', 'camera'], ['tempo', 'Tempo', 'time'], ['visitas', 'Visitas', 'people'], ['mais', 'Mais', 'more']];
 nav.append(h('div', null, TABS.map(([r, l, i]) => h('a', { href: '#' + r, dataset: { r } }, h('span', { html: icons[i], style: { display: 'contents' } }), l))));
+
+// Pedidos de visita por aprovar, pela última cópia guardada.
+const drawBadge = async () => {
+  const n = ((await getVisits()).marcacoes || []).filter(m => m.estado === 'pedido' && m.dia >= today()).length, a = nav.querySelector('[data-r=visitas]');
+  a.querySelector('.count')?.remove();
+  if (n) a.append(h('i', { class: 'count', 'aria-label': n === 1 ? '1 pedido por aprovar' : `${n} pedidos por aprovar` }, n));
+};
+window.addEventListener('visitas:state', drawBadge);
 
 let extra = null, cleanup = null, seq = 0, shownDay = null;
 async function route() {
@@ -119,6 +127,7 @@ window.addEventListener('offline:state', drawUpdate);
   initAuto();
   await offline.init();
   drawUpdate();
+  drawBadge().catch(e => console.warn(e));
   syncReminders().catch(e => console.warn(e));
   syncVisits();
 })();

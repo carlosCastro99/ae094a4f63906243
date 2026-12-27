@@ -5,7 +5,7 @@ import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plura
 import { copyText } from '../core/errlog.js';
 import { icons } from '../core/icons.js';
 
-const STATE = { ok: 'Aprovada', pedido: 'Por aprovar', cancelada: 'Cancelada por ti', desmarcada: 'Desmarcada pela pessoa' };
+const STATE = { ok: 'Aprovada', pedido: 'Ficou por aprovar', desmarcada: 'Desmarcada pela pessoa' };
 const MAX_WEEKS = 8; // semanas para a frente
 const people = n => plural(n, 'pessoa', 'pessoas');
 const box = on => h('input', { type: 'checkbox', checked: on, style: { width: '24px', height: '24px', flex: 'none', accentColor: 'var(--accent)' } });
@@ -17,9 +17,9 @@ const slotKey = x => x.dia + x.de + x.ate;
 const arrivals = m => { const l = (m.pessoas || []).filter(p => p.chegada); return l.length ? 'Chegada prevista: ' + (m.n > 1 ? l.map(p => `${p.nome} às ${p.chegada}`).join(', ') : l[0].chegada) : ''; };
 const dayLabel = d => d === today() ? 'Hoje' : d === addDays(today(), 1) ? 'Amanhã' : fmtDate(d);
 
-export async function render(root) {
-  let v = await getVisits(), gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null;
-  const note = h('div', { id: 'vis-note', role: 'status' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
+export async function render(root, [param] = []) {
+  let v = await getVisits(), gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null, tab = ['pedidos', 'marcacoes', 'gestao'].includes(param) ? param : null;
+  const note = h('div', { id: 'vis-note', role: 'status' }), tabs = h('div', { class: 'seg', id: 'vis-tabs', role: 'group', 'aria-label': 'Visitas' }), ask = h('section', { class: 'card stack', id: 'vis-ask' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
     agenda = h('section', { class: 'card stack', id: 'vis-week' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' });
   const { url, secret } = await getAuto();
 
@@ -33,25 +33,36 @@ export async function render(root) {
   };
   const act = async (acao, msg, done) => { v = await visits(acao, msg); problem = ''; old = false; if (done) toast(done, 'ok'); draw(); };
 
-  // ---- marcações
-  async function change(m, estado) {
-    if (estado === 'cancelada' && !await confirmSheet({ title: m.estado === 'pedido' ? 'Recusar este pedido?' : 'Cancelar esta visita?', danger: true, ok: m.estado === 'pedido' ? 'Recusar' : 'Cancelar visita', cancel: 'Voltar',
-      text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${m.reserva ? 'O lugar fica livre.' : 'A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
-    await act('mudar', { id: m.id, estado }, estado === 'ok' ? 'Visita aprovada' : m.reserva ? 'Reserva cancelada' : 'Lugar libertado. Avisa a pessoa.');
-  }
+  // ---- separadores: abre nos pedidos, se houver algum à espera
+  const pending = () => (v.marcacoes || []).filter(m => m.estado === 'pedido' && m.dia >= today()).sort(byTime);
+  const TABS = [['pedidos', 'Pedidos'], ['marcacoes', 'Marcações'], ['gestao', 'Gestão']];
+  const show = () => {
+    const ready = !!v.config && !old, cur = tab || (pending().length ? 'pedidos' : 'marcacoes'), n = pending().length;
+    tabs.hidden = !ready;
+    tabs.replaceChildren(...TABS.map(([k, l]) => h('button', { type: 'button', class: 'chip', id: 'vis-tab-' + k, 'aria-pressed': String(k === cur), onClick: () => { tab = k; show(); scrollTo(0, 0); } }, k === 'pedidos' && n ? `${l} (${n})` : l)));
+    ask.hidden = !ready || cur !== 'pedidos'; list.hidden = !ready || cur !== 'marcacoes';
+    for (const s of [agenda, link, conf]) s.hidden = !ready || cur !== 'gestao';
+  };
+
+  // ---- pedidos e marcações
+  const remove = async m => {
+    const refuse = m.estado === 'pedido', gone = !active(m) || m.dia < today();
+    if (!await confirmSheet({ title: refuse ? 'Recusar este pedido?' : 'Eliminar esta marcação?', danger: true, ok: refuse ? 'Recusar' : 'Eliminar', cancel: 'Voltar',
+      text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${gone ? 'Só sai da tua lista.' : m.reserva ? 'O lugar fica livre.' : 'O lugar fica livre. A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
+    await act('eliminar', { id: m.id }, refuse ? 'Pedido recusado. Avisa a pessoa.' : gone || m.reserva ? 'Marcação eliminada' : 'Marcação eliminada. Avisa a pessoa.');
+  };
+  const card = m => h('div', { class: 'stack-s visit', dataset: { visita: m.id } },
+    h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
+    arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
+    m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
+    m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => act('mudar', { id: m.id, estado: 'ok' }, 'Visita aprovada'), 'btn-primary'), btn('Recusar', () => remove(m)))
+      : btn('Eliminar marcação', () => remove(m), 'btn-block'));
   function drawList() {
-    const now = today(), l = (v.marcacoes || []).filter(m => m.dia >= now).sort(byTime), wait = l.filter(m => m.estado === 'pedido'), rest = l.filter(m => m.estado !== 'pedido');
-    const card = m => h('div', { class: 'stack-s', dataset: { visita: m.id } },
-      h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
-      arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
-      m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
-      active(m) ? h('div', { class: m.estado === 'pedido' ? 'two' : '' },
-        m.estado === 'pedido' ? btn('Aprovar', () => change(m, 'ok'), 'btn-primary') : null,
-        btn(m.estado === 'pedido' ? 'Recusar' : 'Cancelar', () => change(m, 'cancelada'), m.estado === 'pedido' ? '' : 'btn-block')) : null);
-    list.replaceChildren(h('h2', null, 'Marcações'),
-      ...(wait.length ? [h('h3', null, 'Por aprovar'), ...wait.map(card)] : []),
-      ...(rest.length ? [wait.length ? h('h3', null, 'Próximas') : null, ...rest.map(card)].filter(Boolean) : []),
-      ...(l.length ? [] : [h('p', { class: 'muted' }, 'Ainda não há visitas marcadas.')]));
+    const now = today(), l = (v.marcacoes || []).filter(m => m.estado !== 'cancelada').sort(byTime), wait = pending();
+    const next = l.filter(m => m.dia >= now && m.estado !== 'pedido'), past = l.filter(m => m.dia < now).reverse();
+    ask.replaceChildren(h('h2', null, 'Por aprovar'), ...(wait.length ? wait.map(card) : [h('p', { class: 'muted' }, 'Não tens pedidos por aprovar.')]));
+    list.replaceChildren(h('h2', null, 'Próximas visitas'), ...(next.length ? next.map(card) : [h('p', { class: 'muted' }, 'Ainda não há visitas marcadas.')]),
+      ...(past.length ? [h('h2', null, 'Últimos 7 dias'), ...past.map(card)] : []));
   }
 
   // ---- link
@@ -132,7 +143,7 @@ export async function render(root) {
         const l = chosen(), lost = saved().filter(x => !l.some(y => slotKey(y) === slotKey(x)) && v.marcacoes.some(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate }))).length;
         v = await visits('semana', { inicio: week, fim: end, abertos: l });
         draft = null; draw();
-        if (lost) toast('Guardado. As visitas já marcadas nos horários que fechaste mantêm-se: cancela-as em cima, se for preciso.', 'warn');
+        if (lost) toast('Guardado. As visitas já marcadas nos horários que fechaste mantêm-se: elimina-as em Marcações, se for preciso.', 'warn');
         else toast(l.length ? 'Guardado. Os horários marcados estão abertos.' : 'Guardado. A semana está fechada.', 'ok');
       }, 'btn-primary btn-block', 'vis-wsave'));
     agenda.querySelector('#vis-wsave').disabled = !dirtyWeek;
@@ -179,7 +190,7 @@ export async function render(root) {
     note.hidden = !note.childElementCount;
     help.hidden = !old;
     if (old) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
-    for (const s of [list, agenda, link, conf]) s.hidden = !ready || old;
+    show();
     if (!ready || old) return;
     drawList(); drawLink(); drawWeek(); drawConf();
   }
@@ -188,12 +199,12 @@ export async function render(root) {
     catch (e) { problem = e.message; old = e.code === 'antigo'; }
     draw();
   };
-  const onState = async () => { v = await getVisits(); if (!gone && !old && v.config) { list.hidden = false; drawList(); drawWeek(); } }; // chegou algo com o ecrã aberto
+  const onState = async () => { v = await getVisits(); if (!gone && !old && v.config) { drawList(); drawWeek(); show(); } }; // chegou algo com o ecrã aberto
 
-  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Visitas')),
-    h('div', { class: 'stack' }, note, help, list, agenda, link, conf));
+  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Visitas')),
+    h('div', { class: 'stack' }, tabs, note, help, ask, list, agenda, link, conf));
   if (!url || !secret) {
-    for (const s of [list, agenda, link, conf, help]) s.hidden = true;
+    for (const s of [tabs, ask, list, agenda, link, conf, help]) s.hidden = true;
     note.replaceChildren(h('p', { class: 'note warn' }, 'As marcações usam o teu script do Google. Liga primeiro o backup automático.'), h('a', { class: 'btn btn-block', href: '#backup', style: { marginTop: '14px' } }, 'Abrir o backup'));
     return;
   }

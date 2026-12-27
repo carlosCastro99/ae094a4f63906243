@@ -85,7 +85,7 @@ img{max-width:100%}
 
 /* navegação */
 #nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--sb)}
-#nav>div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);height:var(--nav-h)}
+#nav>div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--nav-h)}
 #nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600}
 #nav a svg{width:26px;height:26px}
 #nav a[aria-current=page]{color:var(--accent)}
@@ -242,6 +242,9 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 .list>*{min-height:64px}
 #nav{border-top-color:transparent}
 #nav a svg{width:58px;height:32px;padding:4px 16px;border-radius:16px}
+#nav a{position:relative}
+#nav .count{position:absolute;top:6px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--gorse);color:#10231f;font-size:13px;line-height:20px;font-weight:700;font-style:normal;text-align:center}
+.visit+.visit{border-top:1px solid var(--line);padding-top:14px}
 #nav a[aria-current=page] svg{background:var(--accent);color:var(--accent-text)}
 .shutter{background:var(--gorse);outline-color:var(--pine-2)}
 .tl>li.key::after{background:var(--gorse);border-color:var(--accent)}
