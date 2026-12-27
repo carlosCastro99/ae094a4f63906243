@@ -274,11 +274,16 @@ function livres_(c, marc, x) {
   return Math.max(0, n);
 }
 
-function visitasVer(codigo) {
+/** Horários com lugar e, para quem já marcou neste telemóvel, as suas próprias visitas. Os cheios não saem daqui. */
+function visitasVer(codigo, chaves) {
   var p = PropertiesService.getScriptProperties();
   if (!igual_(codigo, p.getProperty('v-codigo'))) return JSON.stringify({ ok: false, error: 'link' });
   var c = config_(p);
-  return JSON.stringify({ ok: true, dias: horarios_(c, marcacoes_(p), abertos_(p), agora_(c)), lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota });
+  var marc = marcacoes_(p), agora = agora_(c), l = (Array.isArray(chaves) ? chaves : []).slice(0, 30).filter(function (k) { return CHAVE.test(k); });
+  var dias = horarios_(c, marc, abertos_(p), agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
+  var minhas = marc.filter(function (m) { return l.indexOf(m.chave) >= 0 && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
+    .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(c, m); });
+  return JSON.stringify({ ok: true, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota });
 }
 
 /** O que a pessoa pode ver da sua própria marcação. A chave só existe no link dela. */
@@ -490,7 +495,6 @@ button:active:not(:disabled){transform:scale(.98)}
 .slot .p{flex:none;text-align:right;font-size:14px;font-weight:600;color:var(--muted)}
 .slot .p div{display:flex;justify-content:flex-end;gap:2px;color:var(--accent)}
 .slot .p svg{width:21px;height:21px}
-.slot .p .off{opacity:.28}
 button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
 button[aria-pressed=true] span,.slot[aria-pressed=true] .g span,button[aria-pressed=true] .p,button[aria-pressed=true] .p div{color:inherit}
 .slot[aria-pressed=true] .ic{background:var(--gorse);color:#10231f}
@@ -572,34 +576,51 @@ function chamar(f, a, cb) {
 function mostrar() { M.replaceChildren.apply(M, arguments); }
 function novaChave() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
+// As chaves das marcações feitas neste telemóvel. O Safari pode apagá-las: o link de cada marcação serve sempre.
+function lembradas() { try { return JSON.parse(localStorage.getItem('visitas') || '[]').filter(function (k) { return typeof k === 'string'; }); } catch (x) { return []; } }
+function lembrar(k) { try { localStorage.setItem('visitas', JSON.stringify([k].concat(lembradas().filter(function (y) { return y !== k; })).slice(0, 30))); } catch (x) { /* sem memória */ } }
+function minhasVisitas(l) {
+  if (!l || !l.length) return '';
+  var E = { ok: 'Marcada', pedido: 'À espera de confirmação', cancelada: 'Cancelada' }, I = { ok: 'certo', pedido: 'espera', cancelada: 'nao' };
+  return el.apply(null, ['section', { id: 'minhas' }, el('h2', null, l.length === 1 ? 'A tua visita' : 'As tuas visitas')].concat(l.map(function (x) {
+    return el('button', { type: 'button', 'class': 'slot', onclick: function () { minha(x, true); } }, ic('ic', I[x.estado]),
+      el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, 'Das ' + x.hora + ' às ' + x.ate), el('span', null, E[x.estado])));
+  })));
+}
+function voltar() {
+  mostrar(el('section', { role: 'status' }, el('p', null, 'A abrir os horários')));
+  chamar('visitasVer', [codigo, lembradas()], function (y) { if (y.ok) { estado = y; hora = null; chave = null; escolher(); scrollTo(0, 0); } else falha(y.error); });
+}
+
 function escolher(aviso) {
-  var r = estado, temLugar = function (d) { return d.horas.some(function (h) { return h[2] > 0; }); };
-  if (!r.dias.some(temLugar)) { titulo('Marcar visita'); return mostrar(el('section', null, el('h2', null, 'Ainda não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
+  var r = estado, tuas = minhasVisitas(r.minhas);
+  if (!r.dias.length) { titulo('Marcar visita'); return mostrar(tuas, el('section', null, el('h2', null, 'Não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
   titulo('Marcar visita', 'Escolhe quando queres vir.');
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
-  if (!d) { d = r.dias.filter(temLugar)[0]; dia = d.dia; hora = null; }
+  if (!d) { d = r.dias[0]; dia = d.dia; hora = null; }
   var livres = 0;
   d.horas.forEach(function (h) { if (h[0] === hora) { livres = h[2]; ate = h[1]; } });
   if (!livres) hora = null; else if (quem.length > livres) quem = quem.slice(0, livres);
   var dias = el('div', { 'class': 'days', role: 'group', 'aria-label': 'Dia' });
   r.dias.forEach(function (x) {
-    var q = partes(x.dia), t = temLugar(x);
-    dias.append(el('button', { type: 'button', 'aria-label': longa(x.dia) + (t ? '' : ', cheio'), 'aria-pressed': String(x.dia === dia), disabled: !t, onclick: function () { dia = x.dia; hora = null; escolher(); } },
-      el('span', null, q.w.slice(0, 3)), el('b', null, String(q.d)), el('span', null, t ? q.m.slice(0, 3) : 'cheio')));
+    var q = partes(x.dia);
+    dias.append(el('button', { type: 'button', 'aria-label': longa(x.dia), 'aria-pressed': String(x.dia === dia), onclick: function () { dia = x.dia; hora = null; escolher(); } },
+      el('span', null, q.w.slice(0, 3)), el('b', null, String(q.d)), el('span', null, q.m.slice(0, 3))));
   });
   var horas = el('div', { 'class': 'slots', role: 'group', 'aria-label': 'Horário' });
   d.horas.forEach(function (h) {
     var figuras = el('div', null), k = parte(h[0]);
-    if (r.lugares <= 4) for (var i = 0; i < r.lugares; i++) figuras.append(ic(i < h[2] ? '' : 'off', 'pessoa'));
-    horas.append(el('button', { type: 'button', 'class': 'slot', 'aria-pressed': String(h[0] === hora), disabled: !h[2], onclick: function () {
+    if (h[2] <= 4) for (var i = 0; i < h[2]; i++) figuras.append(ic('', 'pessoa'));
+    horas.append(el('button', { type: 'button', 'class': 'slot', 'aria-pressed': String(h[0] === hora), onclick: function () {
       hora = h[0]; quem.forEach(function (x) { x.chegada = ''; }); escolher();
       document.getElementById('dados').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
     } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + ' às ' + h[1]), el('span', null, PARTE[k])),
-      el('div', { 'class': 'p' }, figuras, !h[2] ? 'Cheio' : h[2] === 1 ? '1 lugar' : h[2] + ' lugares')));
+      el('div', { 'class': 'p' }, figuras, h[2] === 1 ? '1 lugar' : h[2] + ' lugares')));
   });
   mostrar(
     aviso ? el('p', { 'class': 'err', role: 'alert' }, aviso) : '',
     r.nota ? el('p', { 'class': 'note' }, r.nota) : '',
+    tuas,
     el('section', null, el('h2', null, 'Dia'), dias),
     el('section', null, el('h2', null, maiuscula(longa(dia))), horas,
       el('p', { 'class': 'muted' }, 'Cada horário recebe ' + pessoas(r.lugares) + ' no máximo.' + (r.umaDeCada && r.lugares > 1 ? ' Só entra uma de cada vez, mas podem trocar a meio.' : ''))),
@@ -646,11 +667,11 @@ function formulario(r, livres) {
     M.querySelectorAll('button,input,select').forEach(function (x) { x.disabled = true; });
     chave = chave || novaChave();
     chamar('visitasMarcar', [codigo, { chave: chave, pessoas: quem, dia: dia, hora: hora }], function (x) {
-      if (x.ok) return minha(x, true);
+      if (x.ok) { lembrar(chave); return minha(x, true); }
       // Sem resposta, a marcação pode ter ficado feita: a mesma chave serve para repetir sem marcar duas vezes.
       if (x.error === 'rede') { escolher(erro('rede')); return scrollTo(0, 0); }
       chave = null;
-      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
+      chamar('visitasVer', [codigo, lembradas()], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
     });
   } }, r.aprovar ? 'Pedir visita' : 'Marcar visita');
   return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos, e, b,
@@ -681,12 +702,14 @@ function minha(x, agora) {
   mostrar(
     el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, 'Das ' + x.hora + ' às ' + x.ate)), lista),
     ativa && x.link ? el('section', null, el('h2', null, 'Guarda este link'), el('p', null, (x.estado === 'pedido' ? 'É nele que vês a resposta. ' : 'Mostra se a visita se mantém. ') + 'Abre-o antes de saíres de casa, porque esta página não envia avisos.'), link, copiar) : '',
+    codigo ? el('button', { type: 'button', id: 'voltar', onclick: voltar }, 'Ver horários livres') : '',
     ativa ? el('div', null, e, b) : '');
   if (agora) scrollTo(0, 0);
 }
 function falha(c) { titulo('Marcar visita'); mostrar(el('section', null, el('p', null, erro(c)))); }
 if (!D.r.ok) falha(D.r.error);
-else if (D.minha) minha(D.r);
+else if (D.minha) { lembrar(D.minha); minha(D.r); }
+else if (lembradas().length) voltar();
 else { estado = D.r; escolher(); }
 </script>
 </body>
