@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'f9119a86', FILES = {
+const VERSION = 'd7ccd367', FILES = {
  "css/app.css": "ba68090a42839e5f53830dcc8b838a2e3bd6a1e9b81d2c235f134dc2b244372c",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
- "drive/Code.gs": "d7f9bc83ac296a0c16eac1b3aeddf4668ea6e1bb2ac1e49aed2dd374f8553055",
+ "drive/Code.gs": "7be9a130b4ccfe9bc418a97764f107e8194c85aa5bf4cee287fc8dad09ee8f18",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
@@ -50,7 +50,7 @@ const VERSION = 'f9119a86', FILES = {
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
  "js/views/mais.js": "e8494548d2ba6f0044c42b187b6ffaf8a62760d7fc8f271882fc6693a7f55de9",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
- "js/views/visitas.js": "f7a21e0d494377dc86b06520232d58c14b0b2ac37b78582c21adb249594af786",
+ "js/views/visitas.js": "de156de52349fa756982a460a7a2521ef9596256c64ed5fcbe8129d576902f0c",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",

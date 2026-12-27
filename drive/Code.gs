@@ -283,7 +283,7 @@ function visitasVer(codigo) {
 
 /** O que a pessoa pode ver da sua própria marcação. A chave só existe no link dela. */
 function publica_(c, m) {
-  return { ok: true, nome: m.nome, n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado, link: c.url ? c.url + '?m=' + m.chave : '' };
+  return { ok: true, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado, link: c.url ? c.url + '?m=' + m.chave : '' };
 }
 function achar_(p, chave) {
   if (!CHAVE.test(chave)) return null;
@@ -294,6 +294,11 @@ function visitasMinha(chave) {
   return JSON.stringify(m ? publica_(config_(p), m) : { ok: false, error: 'link' });
 }
 
+/** 'Ana', 'Ana e Rui', 'Ana, Rui e Eva'. */
+function juntar_(l) {
+  var t = l.map(function (x) { return x.nome; });
+  return t.length < 2 ? t.join('') : t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1];
+}
 /** Nome limpo, ou '' se não servir. */
 function nome_(t) {
   var n = String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -306,12 +311,13 @@ function comTranca_(fn) {
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
-/** pedido: {chave, nome, n, dia, hora}. A chave é criada na página: repetir o mesmo pedido não marca duas vezes. */
+/** pedido: {chave, pessoas: [{nome, chegada}], dia, hora}. Um nome por pessoa; a chegada prevista pode faltar. A chave é criada na página: repetir o mesmo pedido não marca duas vezes. */
 function visitasMarcar(codigo, pedido) {
   var p = PropertiesService.getScriptProperties(), nova = false;
   if (!igual_(codigo, p.getProperty('v-codigo'))) return JSON.stringify({ ok: false, error: 'link' });
-  var q = pedido || {}, nome = nome_(q.nome);
-  if (!nome || !CHAVE.test(q.chave) || !DIA.test(q.dia) || !HORA.test(q.hora) || !(q.n >= 1 && q.n % 1 === 0)) return JSON.stringify({ ok: false, error: 'formato' });
+  var q = pedido || {}, lista = Array.isArray(q.pessoas) && q.pessoas.length <= 10 ? q.pessoas.map(function (x) { return { nome: nome_(x && x.nome), chegada: (x && x.chegada) || '' }; }) : [];
+  var certo = lista.length > 0 && lista.every(function (x) { return x.nome && (x.chegada === '' || HORA.test(x.chegada)); });
+  if (!certo || !CHAVE.test(q.chave) || !DIA.test(q.dia) || !HORA.test(q.hora)) return JSON.stringify({ ok: false, error: 'formato' });
   var r = comTranca_(function () {
     var c = config_(p), antes = achar_(p, q.chave);
     if (antes) return publica_(c, antes);
@@ -320,8 +326,9 @@ function visitasMarcar(codigo, pedido) {
     if (marc.length >= VISITAS_MAX) return { ok: false, error: 'cheio' };
     var livre = 0, ate = '';
     horarios_(c, marc, abertos_(p), agora_(c)).forEach(function (d) { if (d.dia === q.dia) d.horas.forEach(function (h) { if (h[0] === q.hora) { ate = h[1]; livre = h[2]; } }); });
-    if (livre < q.n) return { ok: false, error: 'cheio' };
-    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, nome: nome, n: Number(q.n), dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
+    if (livre < lista.length) return { ok: false, error: 'cheio' };
+    if (lista.some(function (x) { return x.chegada && (x.chegada < q.hora || x.chegada >= ate); })) return { ok: false, error: 'formato' };
+    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
     p.setProperty('v:' + m.id, JSON.stringify(m));
     guardarAviso_(p, m.estado === 'pedido' ? 'pedido' : 'nova', m);
     nova = true;
@@ -393,7 +400,7 @@ function visitas_(m, p) {
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
     return { ok: true, config: config_(p), codigo: p.getProperty('v-codigo'), abertos: abertos_(p), push: !!p.getProperty('lembretes'),
-      marcacoes: marcacoes_(p).map(function (x) { return { id: x.id, nome: x.nome, n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva }; }) };
+      marcacoes: marcacoes_(p).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva }; }) };
   });
 }
 
@@ -446,51 +453,95 @@ var PAGINA_VISITAS = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <style>
-:root{color-scheme:light dark;--bg:#e8eeeb;--card:#fff;--text:#10231f;--muted:#4d615b;--line:#cbd7d2;--accent:#11594e;--on:#fff;--soft:#d5e8e1;--danger:#a8201f;--dsoft:#fbe3e1}
-@media (prefers-color-scheme:dark){:root{--bg:#0a1614;--card:#13231f;--text:#e6efec;--muted:#a1b5af;--line:#2b403a;--accent:#8ad3c0;--on:#06251f;--soft:#1c3b34;--danger:#ff9c93;--dsoft:#41201e}}
+:root{color-scheme:light dark;--bg:#e8eeeb;--card:#fff;--text:#10231f;--muted:#4d615b;--line:#cbd7d2;--accent:#11594e;--on:#fff;--soft:#d5e8e1;--danger:#a8201f;--dsoft:#fbe3e1;--pine:#0f443d;--pine2:#1b5a50;--onpine:#bfdcd3;--gorse:#f7c52d}
+@media (prefers-color-scheme:dark){:root{--bg:#0a1614;--card:#13231f;--text:#e6efec;--muted:#a1b5af;--line:#2b403a;--accent:#8ad3c0;--on:#06251f;--soft:#1c3b34;--danger:#ff9c93;--dsoft:#41201e;--pine:#0f3a34;--pine2:#184b43}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word}
-header{background:#0f443d;color:#fff;padding:22px 16px}
-header h1,main{max-width:600px;margin:0 auto}
-h1{font-size:28px;line-height:1.15}
-h2{font-size:20px;margin:0}
-p{margin:0}
-main{padding:16px 16px 40px;display:flex;flex-direction:column;gap:14px}
-section{background:var(--card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 ui-rounded,-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+header{position:relative;overflow:hidden;background:var(--pine);color:#fff;padding:30px 20px 84px}
+header>div{position:relative;max-width:560px;margin:0 auto}
+header h1{font-size:34px;line-height:1.1;font-weight:750;letter-spacing:-.02em;text-wrap:balance}
+header p{margin-top:8px;color:var(--onpine);font-size:18px}
+header svg{position:absolute;left:0;bottom:-1px;width:100%;height:96px;display:block}
+h2{font-size:21px;line-height:1.25;font-weight:700}
+main{position:relative;max-width:592px;margin:0 auto;padding:0 16px 44px;display:flex;flex-direction:column;gap:14px}
+section{background:var(--card);border-radius:24px;padding:20px 18px;display:flex;flex-direction:column;gap:14px}
 .muted{color:var(--muted);font-size:15px}
-.note{background:var(--soft);border-radius:14px;padding:12px 14px;white-space:pre-line}
+.note{background:var(--soft);border-radius:18px;padding:14px 16px;white-space:pre-line}
 .err{background:var(--dsoft);color:var(--danger);border-radius:14px;padding:12px 14px}
-.days{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px}
-.hours{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
-button,.btn{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:1px solid var(--line);background:var(--card);border-radius:14px;min-height:50px;padding:8px 12px;font-weight:600}
-.days button{flex:none;min-width:84px}
-button span{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:2px solid var(--line);background:var(--card);border-radius:16px;min-height:54px;padding:10px 14px;font-weight:650}
+button:active:not(:disabled){transform:scale(.98)}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.days button{padding:9px 2px 10px;line-height:1.15;text-align:center}
+.days span{display:block;font-size:14px;font-weight:500;color:var(--muted)}
+.days b{display:block;font-size:25px;font-weight:750;font-variant-numeric:tabular-nums;margin:2px 0}
+.slots{display:flex;flex-direction:column;gap:10px}
+.slot{display:flex;align-items:center;gap:14px;width:100%;min-height:78px;text-align:left;border-radius:20px}
+.slot .ic{flex:none;width:46px;height:46px;border-radius:14px;background:var(--soft);color:var(--accent);display:grid;place-items:center}
+.slot .ic svg{width:27px;height:27px}
+.slot .g{flex:1;min-width:0}
+.slot .g b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.slot .g span{display:block;font-size:15px;font-weight:500;color:var(--muted)}
+.slot .p{flex:none;text-align:right;font-size:14px;font-weight:600;color:var(--muted)}
+.slot .p div{display:flex;justify-content:flex-end;gap:2px;color:var(--accent)}
+.slot .p svg{width:21px;height:21px}
+.slot .p .off{opacity:.28}
 button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
-button[aria-pressed=true] span{color:inherit}
-button:disabled{opacity:.5;cursor:default}
-button.main{background:var(--accent);border-color:var(--accent);color:var(--on);width:100%}
-button.danger{border-color:var(--danger);color:var(--danger);width:100%}
+button[aria-pressed=true] span,.slot[aria-pressed=true] .g span,button[aria-pressed=true] .p,button[aria-pressed=true] .p div{color:inherit}
+.slot[aria-pressed=true] .ic{background:var(--gorse);color:#10231f}
+button:disabled{cursor:default;opacity:.5}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on);width:100%;min-height:58px;font-size:18px}
+button.danger{border-color:transparent;background:none;color:var(--danger);width:100%}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-label{display:flex;flex-direction:column;gap:6px;font-weight:600}
-input,select{font:inherit;color:inherit;width:100%;min-height:50px;padding:10px 14px;border:1px solid var(--muted);border-radius:12px;background:var(--bg)}
-.big{font-size:22px;font-weight:700}
+fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+fieldset+fieldset{border-top:1px solid var(--line);padding-top:16px}
+legend{padding:0;margin-bottom:10px;font-weight:700;font-size:18px}
+fieldset+fieldset legend{float:left;width:100%;margin-bottom:0}
+label{display:flex;flex-direction:column;gap:6px;font-weight:650}
+label small{font-size:15px;font-weight:500;color:var(--muted)}
+input,select{font:inherit;font-weight:500;color:inherit;width:100%;min-height:54px;padding:10px 14px;border:1px solid var(--muted);border-radius:14px;background:var(--bg);-webkit-appearance:none;appearance:none}
+input[aria-invalid=true]{border:2px solid var(--danger)}
+select{padding-right:42px;background-repeat:no-repeat;background-position:right 14px center;background-size:20px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a8f88' stroke-width='2.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.500 6 6 6-6'/%3E%3C/svg%3E")}
+.badge{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent)}
+.badge.ok{background:var(--gorse);color:#10231f}
+.badge.no{background:var(--dsoft);color:var(--danger)}
+.badge svg{width:34px;height:34px}
+.big{font-size:25px;line-height:1.2;font-weight:750;text-wrap:balance}
+.who{list-style:none;margin:0;padding:0}
+.who li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.who b{min-width:0}
+.who span{flex:none;color:var(--muted)}
+@media (max-width:340px){.slot .p{display:none}}
 </style>
 </head>
 <body>
-<header><h1 id="titulo">Marcar visita</h1></header>
+<header><div><h1 id="titulo">Marcar visita</h1><p id="sub"></p></div>
+<svg viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path d="M0 52C60 22 110 26 170 48S300 78 400 30V96H0z" fill="var(--pine2)"/><path d="M0 88C70 70 130 72 200 82S330 94 400 74V96H0z" fill="var(--bg)"/></svg>
+</header>
 <main id="m"></main>
 <script>
 var D = /*DADOS*/null;
-var M = document.getElementById('m'), codigo = D.codigo, estado = null, dia = null, hora = null, ate = '', chave = null, nome = '', n = 1;
+var M = document.getElementById('m'), codigo = D.codigo, estado = null, dia = null, hora = null, ate = '', chave = null, quem = [{ nome: '', chegada: '' }];
 var WD = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 var MO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 var ERR = {
   link: 'Este link já não está ativo. Pede um novo a quem to enviou.',
   cheio: 'Esse horário acabou de ficar sem lugar. Escolhe outro.',
   ocupado: 'Há outra pessoa a marcar neste momento. Tenta outra vez.',
-  formato: 'Confirma o nome e o horário escolhido.',
+  formato: 'Confirma os nomes, o horário e a hora de chegada.',
   rede: 'Não foi possível contactar o servidor. Vê se tens internet e tenta outra vez.'
+};
+function svg(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
+var IC = {
+  manha: svg('<circle cx="12" cy="12" r="4.200"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>'),
+  tarde: svg('<path d="M7.500 16a4.500 4.500 0 0 1 9 0M3 16h18M6 20h12M12 5v3M4.800 9.300l1.700 1.500M19.200 9.300l-1.700 1.500"/>'),
+  noite: svg('<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>'),
+  pessoa: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.500" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg>',
+  certo: svg('<path d="m5.500 12.500 4.300 4.300 8.700-9.300"/>'),
+  espera: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>'),
+  nao: svg('<path d="M7 7l10 10M17 7 7 17"/>')
 };
 function erro(c) { return ERR[c] || 'Algo correu mal. Tenta outra vez daqui a pouco.'; }
 function el(t, p) {
@@ -499,9 +550,15 @@ function el(t, p) {
   for (i = 2; i < arguments.length; i++) if (arguments[i] != null) e.append(arguments[i]);
   return e;
 }
+/** Só para os desenhos fixos de IC, nunca para texto que venha de alguém. */
+function ic(classe, nome) { var e = el('span', { 'class': classe }); e.innerHTML = IC[nome]; return e; }
 function partes(d) { var a = d.split('-').map(Number); return { d: a[2], m: MO[a[1] - 1], w: WD[new Date(Date.UTC(a[0], a[1] - 1, a[2])).getUTCDay()] }; }
 function longa(d) { var x = partes(d); return x.w + ', ' + x.d + ' de ' + x.m; }
+function maiuscula(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 function pessoas(k) { return k + (k === 1 ? ' pessoa' : ' pessoas'); }
+function parte(h) { return h < '12' ? 'manha' : h < '19' ? 'tarde' : 'noite'; }
+var PARTE = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+function titulo(a, b) { document.getElementById('titulo').textContent = a; document.getElementById('sub').textContent = b || ''; }
 function chamar(f, a, cb) {
   var feito = false, fim = function (r) { if (!feito) { feito = true; cb(r); } };
   setTimeout(function () { fim({ ok: false, error: 'rede' }); }, 45000);
@@ -513,60 +570,92 @@ function novaChave() { return Array.from(crypto.getRandomValues(new Uint8Array(1
 
 function escolher(aviso) {
   var r = estado, temLugar = function (d) { return d.horas.some(function (h) { return h[2] > 0; }); };
-  document.getElementById('titulo').textContent = 'Marcar visita';
-  if (!r.dias.some(temLugar)) return mostrar(el('section', null, el('p', null, 'Não há horários livres de momento. Volta a abrir este link mais tarde.')));
+  if (!r.dias.some(temLugar)) { titulo('Marcar visita'); return mostrar(el('section', null, el('h2', null, 'Ainda não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
+  titulo('Marcar visita', 'Escolhe quando queres vir.');
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
   if (!d) { d = r.dias.filter(temLugar)[0]; dia = d.dia; hora = null; }
   var livres = 0;
   d.horas.forEach(function (h) { if (h[0] === hora) { livres = h[2]; ate = h[1]; } });
-  if (!livres) hora = null;
-  if (n > livres) n = 1;
+  if (!livres) hora = null; else if (quem.length > livres) quem = quem.slice(0, livres);
   var dias = el('div', { 'class': 'days', role: 'group', 'aria-label': 'Dia' });
   r.dias.forEach(function (x) {
-    var q = partes(x.dia);
-    dias.append(el('button', { type: 'button', 'aria-label': longa(x.dia), 'aria-pressed': String(x.dia === dia), disabled: !temLugar(x), onclick: function () { dia = x.dia; hora = null; escolher(); } }, q.d + ' ' + q.m.slice(0, 3), el('span', null, temLugar(x) ? q.w.split('-')[0] : 'cheio')));
+    var q = partes(x.dia), t = temLugar(x);
+    dias.append(el('button', { type: 'button', 'aria-label': longa(x.dia) + (t ? '' : ', cheio'), 'aria-pressed': String(x.dia === dia), disabled: !t, onclick: function () { dia = x.dia; hora = null; escolher(); } },
+      el('span', null, q.w.slice(0, 3)), el('b', null, String(q.d)), el('span', null, t ? q.m.slice(0, 3) : 'cheio')));
   });
-  var horas = el('div', { 'class': 'hours', role: 'group', 'aria-label': 'Horário' });
+  var horas = el('div', { 'class': 'slots', role: 'group', 'aria-label': 'Horário' });
   d.horas.forEach(function (h) {
-    horas.append(el('button', { type: 'button', 'aria-pressed': String(h[0] === hora), disabled: !h[2], onclick: function () { hora = h[0]; escolher(); document.getElementById('dados').scrollIntoView({ block: 'nearest' }); } }, h[0] + ' às ' + h[1], el('span', null, !h[2] ? 'cheio' : h[2] === 1 ? '1 lugar' : h[2] + ' lugares')));
+    var figuras = el('div', null), k = parte(h[0]);
+    if (r.lugares <= 4) for (var i = 0; i < r.lugares; i++) figuras.append(ic(i < h[2] ? '' : 'off', 'pessoa'));
+    horas.append(el('button', { type: 'button', 'class': 'slot', 'aria-pressed': String(h[0] === hora), disabled: !h[2], onclick: function () {
+      hora = h[0]; quem.forEach(function (x) { x.chegada = ''; }); escolher();
+      document.getElementById('dados').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + ' às ' + h[1]), el('span', null, PARTE[k])),
+      el('div', { 'class': 'p' }, figuras, !h[2] ? 'Cheio' : h[2] === 1 ? '1 lugar' : h[2] + ' lugares')));
   });
-  var posX = document.querySelector('.days') ? document.querySelector('.days').scrollLeft : 0;
   mostrar(
     aviso ? el('p', { 'class': 'err', role: 'alert' }, aviso) : '',
     r.nota ? el('p', { 'class': 'note' }, r.nota) : '',
-    el('section', null, el('h2', null, 'Escolhe o dia'), dias, el('h2', null, longa(dia)), horas,
+    el('section', null, el('h2', null, 'Dia'), dias),
+    el('section', null, el('h2', null, maiuscula(longa(dia))), horas,
       el('p', { 'class': 'muted' }, 'Cada horário recebe ' + pessoas(r.lugares) + ' no máximo.' + (r.umaDeCada && r.lugares > 1 ? ' Só entra uma de cada vez, mas podem trocar a meio.' : ''))),
     hora ? formulario(r, livres) : '');
-  document.querySelector('.days').scrollLeft = posX;
+}
+/** De 15 em 15 minutos, dentro do horário escolhido. */
+function chegadas() {
+  var m = function (h) { return h.slice(0, 2) * 60 + Number(h.slice(3, 5)); }, l = [];
+  for (var a = m(hora); a < m(ate); a += 15) l.push(('0' + Math.floor(a / 60)).slice(-2) + ':' + ('0' + a % 60).slice(-2));
+  return l;
+}
+function pessoa(x, i, total) {
+  var nome = el('input', { type: 'text', maxlength: 60, autocomplete: i ? 'off' : 'name', id: 'nome' + i });
+  nome.value = x.nome; nome.oninput = function () { x.nome = nome.value; nome.removeAttribute('aria-invalid'); };
+  var c = el('select', { id: 'chegada' + i }, el('option', { value: '' }, 'Ainda não sei'));
+  chegadas().forEach(function (h) { c.append(el('option', { value: h }, h)); });
+  c.value = x.chegada; c.onchange = function () { x.chegada = c.value; };
+  return el('fieldset', null, total > 1 ? el('legend', null, i ? (i + 1) + '.ª pessoa' : 'Tu') : null,
+    el('label', null, i ? 'Nome' : 'O teu nome', nome),
+    el('label', null, el('span', null, 'Hora de chegada ', el('small', null, '(opcional)')), c));
 }
 function formulario(r, livres) {
-  var i = el('input', { type: 'text', maxlength: 60, autocomplete: 'name', id: 'nome', required: true });
-  i.value = nome; i.oninput = function () { nome = i.value; };
-  var s = el('select', { id: 'n' });
-  for (var k = 1; k <= livres; k++) s.append(el('option', { value: k }, pessoas(k)));
-  s.value = n; s.onchange = function () { n = Number(s.value); };
+  var campos = el('div', { style: 'display:contents' }), escolha = el('div', { 'class': 'two', role: 'group', 'aria-label': 'Quantas pessoas' });
+  var desenhar = function () {
+    escolha.replaceChildren(); campos.replaceChildren();
+    for (var k = 1; k <= livres; k++) (function (k) {
+      escolha.append(el('button', { type: 'button', 'aria-pressed': String(quem.length === k), onclick: function () {
+        while (quem.length < k) quem.push({ nome: '', chegada: '' });
+        quem.length = k; desenhar(); escolha.children[k - 1].focus();
+      } }, pessoas(k)));
+    })(k);
+    quem.forEach(function (x, i) { campos.append(pessoa(x, i, quem.length)); });
+  };
+  desenhar();
   var e = el('p', { 'class': 'err', role: 'alert', hidden: true });
+  campos.addEventListener('input', function () { e.hidden = true; });
   var b = el('button', { type: 'button', 'class': 'main', id: 'marcar', onclick: function () {
-    if (!nome.trim()) { e.hidden = false; e.textContent = 'Escreve o teu nome.'; i.focus(); return; }
-    b.disabled = true; b.textContent = 'A marcar'; e.hidden = true;
+    var falta = quem.findIndex(function (x) { return !x.nome.trim(); });
+    if (falta >= 0) {
+      var c = document.getElementById('nome' + falta);
+      e.hidden = false; e.textContent = quem.length > 1 ? 'Escreve o nome de cada pessoa.' : 'Escreve o teu nome.'; c.setAttribute('aria-invalid', 'true'); c.focus(); return;
+    }
+    b.textContent = 'A enviar'; e.hidden = true;
     M.querySelectorAll('button,input,select').forEach(function (x) { x.disabled = true; });
     chave = chave || novaChave();
-    chamar('visitasMarcar', [codigo, { chave: chave, nome: nome, n: n, dia: dia, hora: hora }], function (x) {
+    chamar('visitasMarcar', [codigo, { chave: chave, pessoas: quem, dia: dia, hora: hora }], function (x) {
       if (x.ok) return minha(x, true);
       // Sem resposta, a marcação pode ter ficado feita: a mesma chave serve para repetir sem marcar duas vezes.
-      if (x.error === 'rede') return escolher(erro('rede'));
+      if (x.error === 'rede') { escolher(erro('rede')); return scrollTo(0, 0); }
       chave = null;
-      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); } else falha(y.error); });
+      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
     });
   } }, r.aprovar ? 'Pedir visita' : 'Marcar visita');
-  return el('section', { id: 'dados' }, el('h2', null, longa(dia) + ', das ' + hora + ' às ' + ate),
-    el('label', null, 'O teu nome', i), livres > 1 ? el('label', null, 'Quantas pessoas', s) : '', e, b,
-    el('p', { 'class': 'muted' }, 'O nome só é visto por quem vais visitar e é apagado uma semana depois da visita.'));
+  return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos, e, b,
+    el('p', { 'class': 'muted' }, 'Os nomes só são vistos por quem vais visitar e são apagados uma semana depois da visita.'));
 }
 function minha(x, agora) {
-  var T = { ok: 'Visita marcada', pedido: 'À espera de confirmação', cancelada: 'Visita cancelada', desmarcada: 'Visita desmarcada' };
-  document.getElementById('titulo').textContent = T[x.estado];
-  var activa = x.estado === 'ok' || x.estado === 'pedido', k = x.link ? x.link.split('?m=')[1] : D.minha || chave, armado = false;
+  var T = { ok: ['Visita marcada', 'Está tudo certo. Até lá!', 'ok', 'certo'], pedido: ['Pedido enviado', 'Falta a confirmação de quem vais visitar.', '', 'espera'], cancelada: ['Visita cancelada', 'Quem ias visitar cancelou esta visita.', 'no', 'nao'], desmarcada: ['Visita desmarcada', 'O lugar ficou livre para outra pessoa.', 'no', 'nao'] }[x.estado];
+  titulo(T[0], T[1]);
+  var ativa = x.estado === 'ok' || x.estado === 'pedido', k = x.link ? x.link.split('?m=')[1] : D.minha || chave, armado = false;
   var e = el('p', { 'class': 'err', role: 'alert', hidden: true });
   var link = el('input', { type: 'text', readonly: true, 'aria-label': 'Link da tua marcação' });
   link.value = x.link; link.onfocus = function () { link.select(); };
@@ -579,19 +668,19 @@ function minha(x, agora) {
     if (!armado) { armado = true; b.textContent = 'Tocar outra vez para desmarcar'; return; }
     b.disabled = true; b.textContent = 'A desmarcar';
     chamar('visitasDesmarcar', [k], function (y) {
-      if (y.ok) return minha(y);
-      e.hidden = false; e.textContent = erro(y.error); b.disabled = false; armado = false; b.textContent = 'Desmarcar';
+      if (y.ok) return minha(y, true);
+      e.hidden = false; e.textContent = erro(y.error); b.disabled = false; armado = false; b.textContent = 'Desmarcar visita';
     });
-  } }, 'Desmarcar');
+  } }, 'Desmarcar visita');
+  var lista = el('ul', { 'class': 'who' });
+  (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, 'chega às ' + q.chegada) : '')); });
   mostrar(
-    el('section', null, el('p', { 'class': 'big' }, longa(x.dia) + ', das ' + x.hora + ' às ' + x.ate), el('p', null, x.nome + ', ' + pessoas(x.n)),
-      x.estado === 'pedido' ? el('p', { 'class': 'note' }, 'O pedido foi enviado, mas ainda não está confirmado. Abre o link desta marcação para veres a resposta.') : '',
-      x.estado === 'cancelada' ? el('p', null, 'Esta visita foi cancelada por quem ias visitar.') : ''),
-    activa && x.link ? el('section', null, el('h2', null, 'Guarda este link'), el('p', null, 'Serve para veres se a visita se mantém ou para a desmarcares. Confirma-o antes de saíres de casa: esta página não envia avisos.'), link, copiar) : '',
-    activa ? el('section', null, e, b) : '');
+    el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, 'Das ' + x.hora + ' às ' + x.ate)), lista),
+    ativa && x.link ? el('section', null, el('h2', null, 'Guarda este link'), el('p', null, (x.estado === 'pedido' ? 'É nele que vês a resposta. ' : 'Mostra se a visita se mantém. ') + 'Abre-o antes de saíres de casa, porque esta página não envia avisos.'), link, copiar) : '',
+    ativa ? el('div', null, e, b) : '');
   if (agora) scrollTo(0, 0);
 }
-function falha(c) { mostrar(el('section', null, el('p', null, erro(c)))); }
+function falha(c) { titulo('Marcar visita'); mostrar(el('section', null, el('p', null, erro(c)))); }
 if (!D.r.ok) falha(D.r.error);
 else if (D.minha) minha(D.r);
 else { estado = D.r; escolher(); }

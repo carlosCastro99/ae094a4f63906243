@@ -13,6 +13,8 @@ const tick = (input, label) => h('label', { class: 'row' }, input, h('b', { clas
 const monday = d => addDays(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
 const clash = (a, b) => a.dia === b.dia && a.de < b.ate && a.ate > b.de;
 const slotKey = x => x.dia + x.de + x.ate;
+/** 'Chegada prevista: Ana às 11:30, Rui às 13:00', ou '' se ninguém a indicou. */
+const arrivals = m => { const l = (m.pessoas || []).filter(p => p.chegada); return l.length ? 'Chegada prevista: ' + (m.n > 1 ? l.map(p => `${p.nome} às ${p.chegada}`).join(', ') : l[0].chegada) : ''; };
 const dayLabel = d => d === today() ? 'Hoje' : d === addDays(today(), 1) ? 'Amanhã' : fmtDate(d);
 
 export async function render(root) {
@@ -41,6 +43,7 @@ export async function render(root) {
     const now = today(), l = (v.marcacoes || []).filter(m => m.dia >= now).sort(byTime), wait = l.filter(m => m.estado === 'pedido'), rest = l.filter(m => m.estado !== 'pedido');
     const card = m => h('div', { class: 'stack-s', dataset: { visita: m.id } },
       h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
+      arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
       m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
       active(m) ? h('div', { class: m.estado === 'pedido' ? 'two' : '' },
         m.estado === 'pedido' ? btn('Aprovar', () => change(m, 'ok'), 'btn-primary') : null,
