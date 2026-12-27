@@ -40,7 +40,7 @@ export async function signatures(priv, aud, now = Date.now(), n = DAYS * 2) {
   return { slot, sigs };
 }
 
-async function post(msg) {
+export async function post(msg) {
   const { url, secret } = await getAuto();
   if (!secret || !validUrl(url || '')) throw new PushError('semscript');
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60e3);

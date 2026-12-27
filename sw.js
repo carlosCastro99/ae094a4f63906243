@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '1986f526', FILES = {
+const VERSION = 'f9119a86', FILES = {
  "css/app.css": "ba68090a42839e5f53830dcc8b838a2e3bd6a1e9b81d2c235f134dc2b244372c",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
- "drive/Code.gs": "3d9f086678a565c7102acd932190e99917249fdc005a5d8d5da4b7191330e4ba",
+ "drive/Code.gs": "d7f9bc83ac296a0c16eac1b3aeddf4668ea6e1bb2ac1e49aed2dd374f8553055",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
@@ -12,7 +12,7 @@ const VERSION = '1986f526', FILES = {
  "icons/logo.svg": "4200dfe381a23b8eadcff51d7314b66dc8933aefb1a217ca82d3c7884afafb20",
  "icons/maskable-512.png": "62ecb8b868da6805468deabf3f31e01a6c6641ef47abb4327b0350bb06914218",
  "index.html": "ec84a7eee55d359a130b802855d5ee38d1db89362d99012ab8ef54477c6b11b5",
- "js/app.js": "23d7ce49418e1717edc0a3360219b7ec6ca934dc46d71df997438cdb2907f67e",
+ "js/app.js": "d9ec7c2187ede30876be7acbbaa0714ea146f4ea9c577bdec5c00f514932d125",
  "js/core/auto.js": "1c2eb9b5f532747dd16ada9b542ff9192f7dfe587b3e25be7bf88b17fde75c38",
  "js/core/backup.js": "504e64280a0ed61ff3c331b9bc400f248659db60a2baca3ec22c112a2fde830a",
  "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
@@ -20,13 +20,14 @@ const VERSION = '1986f526', FILES = {
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
- "js/core/icons.js": "5d03c9d5ff379a9188d1fb73004fcad1239b7cf8cb9af650556179c7e9b4edb3",
+ "js/core/icons.js": "8af40e2dfbee051d1e0da401f1565813701f72a0755493cd19b5a8ed1b62298b",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
- "js/core/push.js": "be947976672c53e7592685eed3e171abb42d49659d6b920169ef52af308cfb11",
+ "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
  "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
+ "js/core/visitas.js": "b7ecdcfdbd51db348448d74638f32b2698b8655afe7cc0f9f4f96856f41e21fd",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
  "js/extra/common.js": "62d5c0605b8c7bf8921286cfe64d44068cc803671cbf0613e0c648d9cbd78050",
  "js/extra/index.js": "4cf821060443585f4b408ba505cb27b6374e511209bb554e00ce9fdd276e3c2c",
@@ -44,11 +45,12 @@ const VERSION = '1986f526', FILES = {
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
  "js/views/foto.js": "e3879fa5d1f7e9c5fb7e7a05e5ab25062273a1417fa28e09aeb7891fac6e62b3",
- "js/views/hoje.js": "0f52d834850deb21cef7c19094eb69e6404ae13aa9a8ce59dae606d505058c9d",
+ "js/views/hoje.js": "8a3884d979ea5ef82ed9aac36e9751014596a9f93a32afa7a7b673fe7af3e854",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
- "js/views/mais.js": "ce1bbdaa30638d8196fa1e46bf1980e75923dd3f0261500f7d76b26134ca2049",
+ "js/views/mais.js": "e8494548d2ba6f0044c42b187b6ffaf8a62760d7fc8f271882fc6693a7f55de9",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
+ "js/views/visitas.js": "f7a21e0d494377dc86b06520232d58c14b0b2ac37b78582c21adb249594af786",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",
@@ -124,27 +126,64 @@ self.addEventListener('fetch', e => {
   })());
 });
 
-// ---- lembretes: o aviso chega vazio e o texto é escolhido aqui, a partir das horas guardadas no telemóvel.
+// ---- avisos: chegam vazios. O texto é escolhido aqui: um lembrete à hora marcada, pelas horas guardadas no telemóvel,
+// ou novidades das visitas, que se vão buscar ao script do Google.
+const GENERIC = 'Abre a app para ver os registos de hoje';
 async function reminderText() {
   try {
-    const r = await (await caches.open('diario-lembretes')).match(abs('lembretes.json')), list = r ? await r.json() : [];
+    const c = await caches.open('diario-lembretes'), read = async n => { const r = await c.match(abs(n)); return r ? r.json() : null; };
+    const list = await read('lembretes.json') || [], got = (await read('recebido.json') || {}).t || 0;
     const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
-    const due = list.map(x => { const [a, b] = x.time.split(':').map(Number); return { ...x, lag: (now - a * 60 - b + 1440) % 1440 }; }).filter(x => x.lag <= 75);
+    // Só conta como lembrete se ainda não tiver chegado nenhum depois dessa hora: senão, o aviso é de outra coisa.
+    const due = list.map(x => { const [a, b] = x.time.split(':').map(Number); return { ...x, lag: (now - a * 60 - b + 1440) % 1440 }; }).filter(x => x.lag <= 75 && got < Date.now() - (x.lag * 60 + d.getSeconds()) * 1000);
     const best = Math.min(...due.map(x => x.lag)), names = due.filter(x => x.lag - best <= 5).map(x => x.label.toLowerCase());
     if (names.length) return `Hora de registar: ${names.join(', ')}`;
   } catch (e) { console.warn(e); }
-  return 'Não te esqueças dos registos de hoje';
+  return null;
+}
+const readKey = id => new Promise((res, rej) => {
+  const rq = indexedDB.open('diario-pwa');
+  rq.onupgradeneeded = () => rq.transaction.abort(); // a base ainda não existe: não a criar aqui
+  rq.onerror = () => rej(rq.error);
+  rq.onsuccess = () => {
+    const db = rq.result;
+    try { const g = db.transaction('keys').objectStore('keys').get(id); g.onsuccess = () => { db.close(); res(g.result); }; g.onerror = () => { db.close(); rej(g.error); }; }
+    catch (e) { db.close(); rej(e); }
+  };
+});
+async function visitNews() {
+  try {
+    const v = await readKey('visitas'), a = await readKey('auto');
+    if (!v || !v.on || !a || !a.secret) return [];
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(a.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctl.signal, body: JSON.stringify({ secret: a.secret, acao: 'visitas-avisos' }) });
+      const m = await r.json();
+      return m.ok ? m.avisos.map(x => {
+        const [, mo, d] = x.dia.split('-'), who = x.nome + (x.n > 1 ? ` (${x.n} pessoas)` : ''), when = `dia ${Number(d)}/${mo}, das ${x.hora} às ${x.ate}`;
+        return x.tipo === 'pedido' ? `Pedido de visita: ${who}, ${when}` : x.tipo === 'desmarcada' ? `Visita desmarcada: ${who}, ${when}` : `Nova visita: ${who}, ${when}`;
+      }) : [];
+    } finally { clearTimeout(t); }
+  } catch (e) { console.warn(e); return []; }
 }
 // Mostrar sempre: o iOS retira a autorização a quem recebe um aviso e não mostra nada.
 // Sem tag: com a mesma tag, um aviso novo podia substituir em silêncio um anterior ainda por ler.
+const notify = (body, data) => self.registration.showNotification('MyHealthAdventure', { body, data, icon: abs('icons/icon-192.png') });
 self.addEventListener('push', e => e.waitUntil((async () => {
-  await self.registration.showNotification('MyHealthAdventure', { body: await reminderText(), icon: abs('icons/icon-192.png') });
-  try { await (await caches.open('diario-lembretes')).put(abs('recebido.json'), new Response(JSON.stringify({ t: Date.now() }))); } catch (x) { console.warn(x); }
+  const text = await reminderText();
+  if (text) await notify(text); // o lembrete não espera pela rede
+  const news = await visitNews();
+  for (const n of news) await notify(n, { visitas: true });
+  if (!text && !news.length) await notify(GENERIC);
+  if (text || !news.length) try { await (await caches.open('diario-lembretes')).put(abs('recebido.json'), new Response(JSON.stringify({ t: Date.now() }))); } catch (x) { console.warn(x); }
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const visits = !!(e.notification.data && e.notification.data.visitas);
   e.waitUntil((async () => {
     const w = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(BASE));
-    return w ? w.focus() : self.clients.openWindow(BASE);
+    if (!w) return self.clients.openWindow(BASE + (visits ? '#visitas' : ''));
+    if (visits) w.postMessage({ type: 'visitas' });
+    return w.focus();
   })());
 });

@@ -11,6 +11,8 @@ import { render as backup } from './views/backup.js';
 import { mais, definicoes } from './views/mais.js';
 import { render as erros } from './views/erros.js';
 import { render as lembretes, syncReminders } from './views/lembretes.js';
+import { render as visitas } from './views/visitas.js';
+import { syncVisits } from './core/visitas.js';
 import { inicio } from './views/inicio.js';
 
 install();
@@ -51,7 +53,7 @@ async function route() {
     return inicio(app, () => { history.replaceState(null, '', '#hoje'); route(); }, s || {});
   }
   nav.hidden = false; app.className = '';
-  const views = { hoje, foto, tempo, backup, definicoes, lembretes, erros, mais: mais(extra) };
+  const views = { hoje, foto, tempo, backup, definicoes, lembretes, visitas, erros, mais: mais(extra) };
   const root = h('div', { class: 'view', dataset: { view: name } });
   const tab = TABS.some(t => t[0] === name) ? name : 'mais';
   nav.querySelectorAll('a').forEach(a => a.dataset.r === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -82,6 +84,9 @@ const midnight = () => {
 };
 document.addEventListener('visibilitychange', midnight);
 setInterval(midnight, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncVisits(); });
+// Tocar num aviso de visita com a app já aberta.
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'visitas') { syncVisits(true); location.hash = '#visitas'; } });
 
 // ---- teclado do iOS por cima dos painéis
 if (window.visualViewport) {
@@ -115,4 +120,5 @@ window.addEventListener('offline:state', drawUpdate);
   await offline.init();
   drawUpdate();
   syncReminders().catch(e => console.warn(e));
+  syncVisits();
 })();

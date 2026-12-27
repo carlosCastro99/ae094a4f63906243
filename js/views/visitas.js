@@ -1,0 +1,200 @@
+// Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e enviar o link. Quem visita usa uma página à parte, servida pelo script do Google.
+import { getVisits, visits, linkOf, active, byTime } from '../core/visitas.js';
+import { getAuto } from '../core/auto.js';
+import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural } from '../core/util.js';
+import { copyText } from '../core/errlog.js';
+import { icons } from '../core/icons.js';
+
+const STATE = { ok: 'Aprovada', pedido: 'Por aprovar', cancelada: 'Cancelada por ti', desmarcada: 'Desmarcada pela pessoa' };
+const MAX_WEEKS = 8; // semanas para a frente
+const people = n => plural(n, 'pessoa', 'pessoas');
+const box = on => h('input', { type: 'checkbox', checked: on, style: { width: '24px', height: '24px', flex: 'none', accentColor: 'var(--accent)' } });
+const tick = (input, label) => h('label', { class: 'row' }, input, h('b', { class: 'grow' }, label));
+const monday = d => addDays(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
+const clash = (a, b) => a.dia === b.dia && a.de < b.ate && a.ate > b.de;
+const slotKey = x => x.dia + x.de + x.ate;
+const dayLabel = d => d === today() ? 'Hoje' : d === addDays(today(), 1) ? 'Amanhã' : fmtDate(d);
+
+export async function render(root) {
+  let v = await getVisits(), gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null;
+  const note = h('div', { id: 'vis-note', role: 'status' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
+    agenda = h('section', { class: 'card stack', id: 'vis-week' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' });
+  const { url, secret } = await getAuto();
+
+  const btn = (label, fn, kind = '', id) => {
+    const b = h('button', { type: 'button', class: 'btn ' + kind, id, onClick: async () => {
+      b.disabled = true;
+      try { await fn(); } catch (e) { console.warn(e); toast(e.message || String(e), 'danger'); }
+      b.disabled = false;
+    } }, label);
+    return b;
+  };
+  const act = async (acao, msg, done) => { v = await visits(acao, msg); problem = ''; old = false; if (done) toast(done, 'ok'); draw(); };
+
+  // ---- marcações
+  async function change(m, estado) {
+    if (estado === 'cancelada' && !await confirmSheet({ title: m.estado === 'pedido' ? 'Recusar este pedido?' : 'Cancelar esta visita?', danger: true, ok: m.estado === 'pedido' ? 'Recusar' : 'Cancelar visita', cancel: 'Voltar',
+      text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${m.reserva ? 'O lugar fica livre.' : 'A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
+    await act('mudar', { id: m.id, estado }, estado === 'ok' ? 'Visita aprovada' : m.reserva ? 'Reserva cancelada' : 'Lugar libertado. Avisa a pessoa.');
+  }
+  function drawList() {
+    const now = today(), l = (v.marcacoes || []).filter(m => m.dia >= now).sort(byTime), wait = l.filter(m => m.estado === 'pedido'), rest = l.filter(m => m.estado !== 'pedido');
+    const card = m => h('div', { class: 'stack-s', dataset: { visita: m.id } },
+      h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
+      m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
+      active(m) ? h('div', { class: m.estado === 'pedido' ? 'two' : '' },
+        m.estado === 'pedido' ? btn('Aprovar', () => change(m, 'ok'), 'btn-primary') : null,
+        btn(m.estado === 'pedido' ? 'Recusar' : 'Cancelar', () => change(m, 'cancelada'), m.estado === 'pedido' ? '' : 'btn-block')) : null);
+    list.replaceChildren(h('h2', null, 'Marcações'),
+      ...(wait.length ? [h('h3', null, 'Por aprovar'), ...wait.map(card)] : []),
+      ...(rest.length ? [wait.length ? h('h3', null, 'Próximas') : null, ...rest.map(card)].filter(Boolean) : []),
+      ...(l.length ? [] : [h('p', { class: 'muted' }, 'Ainda não há visitas marcadas.')]));
+  }
+
+  // ---- link
+  async function drawLink() {
+    const u = await linkOf(v), open = v.abertos.some(x => x.dia >= today()), on = !!u;
+    if (gone) return;
+    link.replaceChildren(...[h('h2', null, 'Link para as visitas'),
+      h('p', null, !on ? 'Abre os primeiros horários para criares o link.' : open ? 'Quem tiver o link pode marcar nos horários abertos, sem instalar nada. O link é sempre o mesmo.' : 'De momento, o link não mostra horários: não tens nenhum aberto.'),
+      on ? h('p', { class: 'small muted' }, 'A página não mostra o teu nome, o hospital nem o quarto. Envia-os tu, na mensagem.') : null,
+      on ? h('div', { class: 'two' },
+        btn('Enviar', async () => {
+          if (!navigator.share) { toast(await copyText(u) ? 'Link copiado' : 'Não foi possível copiar', 'ok'); return; }
+          try { await navigator.share({ text: 'Marca aqui a tua visita: ' + u }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+        }, 'btn-primary', 'vis-share'),
+        btn('Copiar', async () => { const ok = await copyText(u); toast(ok ? 'Link copiado' : 'Não foi possível copiar', ok ? 'ok' : 'danger'); }, '', 'vis-copy')) : null,
+      on ? btn('Criar um link novo', async () => {
+        if (await confirmSheet({ title: 'Criar um link novo?', text: 'O link que já enviaste deixa de servir para marcar. As visitas já marcadas mantêm-se.', ok: 'Criar' })) await act('link', {}, 'Link novo criado');
+      }, 'btn-block', 'vis-new') : null].filter(Boolean));
+  }
+
+  // ---- semana: o que se escolhe aqui só fica aberto às visitas ao guardar
+  const inWeek = x => x.dia >= week && x.dia <= addDays(week, 6);
+  const saved = () => v.abertos.filter(inWeek);
+  const chosen = () => draft || saved();
+  const changed = () => !!draft && draft.map(slotKey).sort().join() !== saved().map(slotKey).sort().join();
+  async function goWeek(n) {
+    if (changed() && !await confirmSheet({ title: 'Mudar de semana sem guardar?', text: 'As alterações desta semana ainda não foram guardadas.', ok: 'Mudar sem guardar', cancel: 'Voltar' })) return;
+    week = addDays(week, n * 7); draft = null; drawWeek();
+  }
+  function reserve(x) {
+    const free = v.config.lugares - v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })).reduce((a, m) => a + m.n, 0);
+    const name = h('input', { type: 'text', maxlength: '60', autocomplete: 'off', id: 'vis-rname' }), count = h('select', { id: 'vis-rn' }, Array.from({ length: free }, (_, i) => h('option', { value: i + 1 }, people(i + 1))));
+    const keep = box(false), row = tick(keep, 'Guardar o nome para a próxima vez');
+    const known = () => v.config.pessoas.some(p => p.toLowerCase() === name.value.trim().toLowerCase());
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Nomes guardados' }, v.config.pessoas.map(p => h('button', { type: 'button', class: 'chip', onClick: () => { name.value = p; row.hidden = true; } }, p)));
+    name.addEventListener('input', () => { row.hidden = known(); });
+    keep.id = 'vis-rkeep';
+    sheet({ title: 'Reservar lugar', content: h('div', { class: 'stack' }, h('p', null, `${dayLabel(x.dia)}, das ${x.de} às ${x.ate}. Podes reservar antes de abrir o horário.`),
+      v.config.pessoas.length ? chips : null, h('label', { class: 'field' }, h('span', null, 'Nome'), name), row, h('label', { class: 'field' }, h('span', null, 'Quantas pessoas'), count)),
+      actions: [{ label: 'Reservar', kind: 'primary', onClick: async () => {
+        const nome = name.value.trim();
+        if (!nome) { toast('Escreve o nome.', 'warn'); return false; }
+        try {
+          v = await visits('reservar', { nome, n: Number(count.value), dia: x.dia, de: x.de, ate: x.ate });
+          if (keep.checked && !known()) v = await visits('config', { config: { pessoas: [...v.config.pessoas, nome].slice(-12) } });
+        } catch (e) { toast(e.message, 'danger'); draw(); return false; }
+        toast('Lugar reservado', 'ok'); draw();
+      } }] });
+  }
+  function drawWeek() {
+    const now = today(), first = monday(now), end = addDays(week, 6), n = diffDays(first, week) / 7, open = chosen();
+    const slots = dia => { // os horários habituais e os que já estavam abertos com outras horas
+      const l = v.config.janelas.map(j => ({ dia, de: j.de, ate: j.ate }));
+      for (const x of [...saved(), ...v.marcacoes.filter(active).map(m => ({ dia: m.dia, de: m.hora, ate: m.ate }))]) if (x.dia === dia && !l.some(y => slotKey(y) === slotKey(x))) l.push({ dia, de: x.de, ate: x.ate });
+      return l.sort((a, b) => a.de.localeCompare(b.de));
+    };
+    const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => d >= now);
+    const set = l => { draft = l; drawWeek(); };
+    const line = x => {
+      const on = open.some(y => slotKey(y) === slotKey(x)), who = v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })), used = who.reduce((a, m) => a + m.n, 0);
+      const b = box(on);
+      b.addEventListener('change', () => set(b.checked ? [...open.filter(y => !clash(y, x)), x] : open.filter(y => slotKey(y) !== slotKey(x))));
+      return h('div', { class: 'row', dataset: { slot: x.dia + ' ' + x.de } }, h('label', { class: 'row grow' }, b, h('span', { class: 'grow' }, h('b', null, `${x.de} às ${x.ate}`),
+        h('span', { class: 'small muted', style: { display: 'block' } }, (on ? 'Aberto' : 'Fechado') + (who.length ? '. ' + who.map(m => m.nome + (m.n > 1 ? ` (${m.n})` : '') + (m.estado === 'pedido' ? ', por aprovar' : '')).join('; ') : '')))),
+        used < v.config.lugares ? h('button', { type: 'button', class: 'btn-text', 'aria-label': `Reservar ${fmtDate(x.dia)}, ${x.de}`, onClick: () => reserve(x) }, 'Reservar') : h('span', { class: 'small muted' }, 'Cheio'));
+    };
+    const dirtyWeek = changed();
+    agenda.replaceChildren(h('h2', null, 'Horários abertos'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana anterior', disabled: n <= 0, html: icons.left, onClick: () => goWeek(-1) }),
+        h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', { id: 'vis-wname' }, n === 0 ? 'Esta semana' : n === 1 ? 'Próxima semana' : `Daqui a ${n} semanas`), h('div', { class: 'small muted' }, `${fmtDate(week, 'short').slice(0, 5)} a ${fmtDate(end, 'short').slice(0, 5)}`)),
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana seguinte', disabled: n >= MAX_WEEKS, html: icons.right, id: 'vis-next', onClick: () => goWeek(1) })),
+      h('p', { class: 'small muted' }, 'Marca os horários que queres abrir. As visitas só os veem depois de guardares.'),
+      h('div', { class: 'two' }, h('button', { type: 'button', class: 'btn', id: 'vis-all', onClick: () => set(days.flatMap(d => v.config.janelas.map(j => ({ dia: d, de: j.de, ate: j.ate })))) }, 'Todos'),
+        h('button', { type: 'button', class: 'btn', id: 'vis-none', onClick: () => set([]) }, 'Nenhum')),
+      ...days.map(d => h('div', null, h('h3', null, dayLabel(d)), slots(d).map(line))),
+      dirtyWeek ? h('p', { class: 'note warn' }, 'Tens alterações por guardar nesta semana.') : '',
+      btn('Guardar esta semana', async () => {
+        const l = chosen(), lost = saved().filter(x => !l.some(y => slotKey(y) === slotKey(x)) && v.marcacoes.some(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate }))).length;
+        v = await visits('semana', { inicio: week, fim: end, abertos: l });
+        draft = null; draw();
+        if (lost) toast('Guardado. As visitas já marcadas nos horários que fechaste mantêm-se: cancela-as em cima, se for preciso.', 'warn');
+        else toast(l.length ? 'Guardado. Os horários marcados estão abertos.' : 'Guardado. A semana está fechada.', 'ok');
+      }, 'btn-primary btn-block', 'vis-wsave'));
+    agenda.querySelector('#vis-wsave').disabled = !dirtyWeek;
+  }
+
+  // ---- horários e regras
+  function drawConf() {
+    if (dirty) return; // não apagar o que se está a escrever
+    const c = structuredClone(v.config), rows = h('div', { class: 'stack-s' });
+    const time = (j, k, label) => { const i = h('input', { type: 'time', class: 'input', value: j[k], 'aria-label': label }); i.addEventListener('change', () => { j[k] = i.value; }); return i; };
+    const drawRows = () => rows.replaceChildren(...c.janelas.map((j, i) => h('div', { class: 'row' }, h('div', { class: 'two grow' }, time(j, 'de', `Início do horário ${i + 1}`), time(j, 'ate', `Fim do horário ${i + 1}`)),
+      c.janelas.length > 1 ? h('button', { type: 'button', class: 'btn-text', onClick: () => { dirty = true; c.janelas.splice(i, 1); drawRows(); } }, 'Tirar') : null)),
+      c.janelas.length < 6 ? h('button', { type: 'button', class: 'btn btn-block', onClick: () => { dirty = true; c.janelas.push({ de: '', ate: '' }); drawRows(); } }, 'Juntar horário') : '');
+    drawRows();
+    const choose = (id, value, values, label) => h('select', { id, value: String(value) }, values.map(n => h('option', { value: n }, label(n))));
+    const seats = choose('vis-seats', c.lugares, [1, 2, 3, 4, 5, 6], people);
+    const approve = box(c.aprovar), single = box(c.umaDeCada), text = h('textarea', { maxlength: '300', id: 'vis-text', value: c.nota, placeholder: 'Opcional' });
+    approve.id = 'vis-approve'; single.id = 'vis-single';
+    conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
+      h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats),
+      tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
+      c.pessoas.length ? h('div', { class: 'stack-s' }, h('div', { class: 'label' }, 'Nomes guardados para reservas'), c.pessoas.map(p => { const x = h('div', { class: 'row' }, h('span', { class: 'grow' }, p), h('button', { type: 'button', class: 'btn-text', onClick: () => { dirty = true; c.pessoas = c.pessoas.filter(y => y !== p); x.remove(); } }, 'Tirar')); return x; })) : '',
+      h('label', { class: 'field' }, h('span', null, 'Mensagem na página'), text, h('span', { class: 'hint' }, 'Quem tiver o link lê isto. Não escrevas dados de saúde.')),
+      btn('Guardar regras', async () => {
+        const j = c.janelas.slice().sort((a, b) => a.de < b.de ? -1 : 1);
+        if (j.some(x => !x.de || !x.ate || x.de >= x.ate)) { toast('Cada horário precisa de um início e de um fim mais tarde.', 'warn'); return; }
+        if (j.some((x, i) => i && x.de < j[i - 1].ate)) { toast('Há horários sobrepostos.', 'warn'); return; }
+        const msg = { janelas: j, pessoas: c.pessoas, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim() };
+        v = await visits('config', { config: msg }); dirty = false; toast('Guardado', 'ok'); draw();
+      }, 'btn-primary btn-block', 'vis-save'));
+  }
+  conf.addEventListener('input', () => { dirty = true; });
+
+  const steps = () => h('ol', { class: 'steps' },
+    h('li', null, 'No computador, abre script.google.com e o teu script do backup.'),
+    h('li', null, 'Substitui o conteúdo de Code.gs pelo novo (em ', h('a', { href: '#backup' }, 'Backup'), ', na configuração do backup automático) e guarda.'),
+    h('li', null, 'Implementar, Gerir implementações, lápis, Versão: Nova versão, Implementar.'),
+    h('li', null, 'Volta aqui.'));
+  function draw() {
+    if (gone) return;
+    const ready = !!v.config, msg = problem ? (ready ? problem + ` Isto é o que havia ${fmtDate(new Date(v.at).toLocaleDateString('sv'), 'short')} às ${new Date(v.at).toTimeString().slice(0, 5)}.` : problem) : '';
+    note.replaceChildren(...[msg ? h('p', { class: 'note warn' }, msg) : !ready ? h('p', { class: 'note' }, 'A ligar ao teu script do Google') : null,
+      ready && !v.push ? h('p', { class: 'note warn' }, 'Para seres avisado de cada pedido, liga as notificações em ', h('a', { href: '#lembretes', style: { color: 'inherit' } }, 'Lembretes'), '.') : null].filter(Boolean));
+    note.hidden = !note.childElementCount;
+    help.hidden = !old;
+    if (old) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
+    for (const s of [list, agenda, link, conf]) s.hidden = !ready || old;
+    if (!ready || old) return;
+    drawList(); drawLink(); drawWeek(); drawConf();
+  }
+  const refresh = async () => {
+    try { v = await visits(); problem = ''; old = false; }
+    catch (e) { problem = e.message; old = e.code === 'antigo'; }
+    draw();
+  };
+  const onState = async () => { v = await getVisits(); if (!gone && !old && v.config) { list.hidden = false; drawList(); drawWeek(); } }; // chegou algo com o ecrã aberto
+
+  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Visitas')),
+    h('div', { class: 'stack' }, note, help, list, agenda, link, conf));
+  if (!url || !secret) {
+    for (const s of [list, agenda, link, conf, help]) s.hidden = true;
+    note.replaceChildren(h('p', { class: 'note warn' }, 'As marcações usam o teu script do Google. Liga primeiro o backup automático.'), h('a', { class: 'btn btn-block', href: '#backup', style: { marginTop: '14px' } }, 'Abrir o backup'));
+    return;
+  }
+  draw(); refresh();
+  window.addEventListener('visitas:state', onState);
+  return () => { gone = true; window.removeEventListener('visitas:state', onState); };
+}
