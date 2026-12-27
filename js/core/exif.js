@@ -60,3 +60,19 @@ export async function readExif(file) {
   } catch (e) { console.warn('EXIF ilegível', e); }
   return none;
 }
+
+/** Cópia JPEG com a data e hora da foto nos metadados, para ficar no dia certo fora da app. Se não for JPEG, devolve o original. */
+export async function withDate(blob, date, time) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  if (b[0] !== 0xff || b[1] !== 0xd8 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return blob;
+  const head = new Uint8Array(4 + 6 + 96), v = new DataView(head.buffer), T = 10; // marcador e tamanho, "Exif", TIFF
+  v.setUint16(0, 0xffe1); v.setUint16(2, head.length - 2); v.setUint32(4, 0x45786966);
+  const u16 = (o, x) => v.setUint16(T + o, x, true), u32 = (o, x) => v.setUint32(T + o, x, true);
+  const tag = (o, id, type, n, x) => { u16(o, id); u16(o + 2, type); u32(o + 4, n); u32(o + 8, x); };
+  const when = `${date.replace(/-/g, ':')} ${/^\d{2}:\d{2}$/.test(time) ? time : '12:00'}:00`;
+  u16(0, 0x4949); u16(2, 42); u32(4, 8);
+  u16(8, 2); tag(10, 0x0132, 2, 20, 38); tag(22, 0x8769, 4, 1, 58);
+  u16(58, 1); tag(60, 0x9003, 2, 20, 76);
+  for (let i = 0; i < when.length; i++) { v.setUint8(T + 38 + i, when.charCodeAt(i)); v.setUint8(T + 76 + i, when.charCodeAt(i)); }
+  return new Blob([b.subarray(0, 2), head, b.subarray(2)], { type: 'image/jpeg' });
+}

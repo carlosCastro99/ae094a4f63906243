@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'dc6ce5a0', FILES = {
+const VERSION = '1986f526', FILES = {
  "css/app.css": "ba68090a42839e5f53830dcc8b838a2e3bd6a1e9b81d2c235f134dc2b244372c",
  "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
  "drive/Code.gs": "3d9f086678a565c7102acd932190e99917249fdc005a5d8d5da4b7191330e4ba",
@@ -18,7 +18,7 @@ const VERSION = 'dc6ce5a0', FILES = {
  "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
  "js/core/db.js": "2c0dcbef876686c29ad247f242d20aff8c3cbc13428fdbb95ad72d8826d00ec6",
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
- "js/core/exif.js": "8b4037e885c73bc7c60d16e81d3fa7a9333f58e268870cea88045b08b2cf8b01",
+ "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/icons.js": "5d03c9d5ff379a9188d1fb73004fcad1239b7cf8cb9af650556179c7e9b4edb3",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
@@ -43,7 +43,7 @@ const VERSION = 'dc6ce5a0', FILES = {
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "1c61976c093f981071750fbaae5e828f5c9e1d28bacf278cc777a1a8ca96edf9",
+ "js/views/foto.js": "e3879fa5d1f7e9c5fb7e7a05e5ab25062273a1417fa28e09aeb7891fac6e62b3",
  "js/views/hoje.js": "0f52d834850deb21cef7c19094eb69e6404ae13aa9a8ce59dae606d505058c9d",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",

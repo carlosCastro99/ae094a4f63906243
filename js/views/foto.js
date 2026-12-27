@@ -2,7 +2,7 @@ import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMa
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, fmtDate, isDate, toast, sheet, zoom, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
-import { readExif, nameDate } from '../core/exif.js';
+import { readExif, nameDate, withDate } from '../core/exif.js';
 import { openFile, faces, faceThumb, frame } from '../core/frame.js';
 import { shareFile } from '../core/backup.js';
 import { icons } from '../core/icons.js';
@@ -21,6 +21,9 @@ async function menu(root) {
     opt('go-camera', '#foto/camara', 'camera', 'Tirar foto', n ? `Hoje já tens ${plural(n, 'foto', 'fotos')}` : 'Ainda não tiraste a de hoje'),
     opt('go-gallery', '#foto/galeria', 'images', 'Ver galeria', 'Ver, importar e escolher a melhor')));
 }
+
+const jpeg = async (blob, date, time) => new File([await withDate(blob, date, time)], `foto-${date}-${time.replace(':', '')}.jpg`, { type: 'image/jpeg' });
+const canSave = () => { try { return !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'a.jpg', { type: 'image/jpeg' })] }); } catch { return false; } };
 
 /** Escolha feita pela pessoa: uma foto nova desse dia já não a substitui. */
 async function choose(p) { await setMainPhoto(p.id, p.date); await update('photos', p.id, c => c && ({ ...c, picked: true })); }
@@ -133,15 +136,24 @@ async function camera(root) {
     const date = today(), time = nowTime();
     live.hidden = true; review.hidden = false; document.body.classList.add('busy');
     const finish = () => { shot = null; review.hidden = true; live.hidden = false; document.body.classList.remove('busy'); };
+    // Uma app web não pode escrever nas Fotografias: só abrir a janela do iPhone, e apenas dentro do toque.
+    // Por isso o ficheiro é preparado antes, e a foto fica guardada na app aconteça o que acontecer nessa janela.
+    let file = null;
+    const share = canSave(), also = h('input', { type: 'checkbox', id: 'also-photos', checked: pref.get('fototeca', '1') === '1', style: { width: '24px', height: '24px', flex: 'none', accentColor: 'var(--accent)' }, onChange: () => pref.set('fototeca', also.checked ? '1' : '0') });
+    if (share) jpeg(s.blob, date, time).then(f => { file = f; }).catch(e => console.warn('ficheiro para as Fotografias', e));
     const saveBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'save-photo', onClick: async () => {
       saveBtn.disabled = true;
+      if (share && also.checked) shareFile(file || new File([s.blob], `foto-${date}.jpg`, { type: 'image/jpeg' }))
+        .then(r => { if (r === 'cancelled') toast('Ficou na app, mas não nas Fotografias.', 'warn'); })
+        .catch(e => { console.warn(e); toast('A janela para guardar nas Fotografias não abriu. Podes fazê-lo em Galeria, Opções, Partilhar.', 'warn'); });
       try { const kept = await hasChoice(date); await saveDaily(s, date, time, !kept); finish(); location.hash = '#hoje'; toast(kept ? 'Foto guardada. A principal do dia mantém-se.' : 'Foto guardada', 'ok'); }
       catch (e) { toast(errorText(e), 'danger'); saveBtn.disabled = false; } // a foto continua no ecrã
     } }, 'Guardar');
-    review.replaceChildren(
+    review.replaceChildren(...[
       h('div', { class: 'cam' }, h('img', { class: 'shot', id: 'shot', src: url(s.blob), alt: 'Foto acabada de tirar' })),
       h('p', { class: 'small muted', style: { textAlign: 'center' } }, 'A foto fica como os outros te veem, sem o efeito de espelho.'),
-      saveBtn, h('button', { type: 'button', class: 'btn btn-block', id: 'retake', onClick: () => { finish(); start(); } }, 'Repetir'));
+      share ? h('label', { style: { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px' } }, also, h('span', null, h('b', null, 'Guardar também nas Fotografias'), h('span', { class: 'small muted', style: { display: 'block' } }, 'Na janela que abre, toca em "Guardar imagem".'))) : null,
+      saveBtn, h('button', { type: 'button', class: 'btn btn-block', id: 'retake', onClick: () => { finish(); start(); } }, 'Repetir')].filter(Boolean));
     scrollTo(0, 0);
   }
   const vis = () => { document.hidden ? stop() : start(); };
@@ -192,6 +204,8 @@ async function gallery(root, day = null) {
     zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
   }
   function viewer(p, isMain, n) {
+    let file = null;
+    jpeg(p.blob, p.date, p.time).then(f => { file = f; }).catch(e => console.warn(e));
     const u = URL.createObjectURL(p.blob);
     const s = sheet({
       title: fmtDate(p.date), onClose: () => URL.revokeObjectURL(u),
@@ -200,7 +214,7 @@ async function gallery(root, day = null) {
       actions: [
         n > 1 && !isMain && { label: 'Usar como principal deste dia', kind: 'primary', onClick: async () => { await choose(p); await draw(); } },
         { label: 'Mudar a data', onClick: () => { s.close(); editDate(p); } },
-        { label: 'Partilhar', onClick: () => { shareFile(new File([p.blob], `foto-${p.date}.jpg`, { type: 'image/jpeg' })).catch(e => toast('Não foi possível partilhar: ' + e.message, 'danger')); return false; } },
+        { label: 'Partilhar ou guardar nas Fotografias', onClick: () => { shareFile(file || new File([p.blob], `foto-${p.date}.jpg`, { type: 'image/jpeg' })).catch(e => toast('Não foi possível partilhar: ' + e.message, 'danger')); return false; } },
         { label: 'Apagar', kind: 'danger', onClick: async () => {
           if (!await confirmSheet({ title: 'Apagar esta foto?', text: p.backedUp ? 'Sai deste telemóvel. Continua nos backups que já fizeste.' : 'Esta foto não está em nenhum backup. Se a apagares, não há forma de a recuperar.', ok: 'Apagar a foto', danger: true })) return false;
           await del('photos', p.id); await draw();
