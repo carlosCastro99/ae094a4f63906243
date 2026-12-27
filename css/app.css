@@ -244,6 +244,22 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 #nav a svg{width:58px;height:32px;padding:4px 16px;border-radius:16px}
 #nav a{position:relative}
 #nav .count{position:absolute;top:6px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--gorse);color:#10231f;font-size:13px;line-height:20px;font-weight:700;font-style:normal;text-align:center}
+.cal{width:100%;table-layout:fixed;border-collapse:collapse}
+.cal thead th{padding:0 4px 8px;font-size:14px;font-weight:600;color:var(--muted);text-align:left}
+.cal th:first-child{width:46px;padding-left:0}
+.cal tbody tr{border-top:1px solid var(--line)}
+.cal tbody th{padding:6px 0;text-align:center;vertical-align:top;line-height:1.15;font-weight:600}
+.cal tbody th span{display:block;font-size:13px;color:var(--muted)}
+.cal tbody th b{display:inline-grid;place-items:center;min-width:32px;height:32px;border-radius:16px;font-size:18px;font-variant-numeric:tabular-nums}
+.cal .now th b{background:var(--gorse);color:#10231f}
+.cal .past{opacity:.6}
+.cal td{padding:5px 0 5px 6px;vertical-align:top;height:58px}
+.cal-v{display:block;width:100%;min-height:44px;padding:6px 9px;border:1.5px solid transparent;border-radius:11px;background:var(--accent-soft);color:var(--text);font-size:15px;font-weight:650;line-height:1.25;text-align:left;overflow-wrap:anywhere}
+.cal-v+.cal-v{margin-top:5px}
+.cal-v.wait{background:none;border:1.5px dashed var(--warn);color:var(--warn)}
+.cal-v small{display:block;font-size:13px;font-weight:500}
+.cal-free{display:block;padding:11px 9px;font-size:14px;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .visit+.visit{border-top:1px solid var(--line);padding-top:14px}
 #nav a[aria-current=page] svg{background:var(--accent);color:var(--accent-text)}
 .shutter{background:var(--gorse);outline-color:var(--pine-2)}
