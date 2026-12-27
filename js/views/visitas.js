@@ -1,4 +1,4 @@
-// Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e enviar o link. Quem visita usa uma página à parte, servida pelo script do Google.
+// Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
 import { getVisits, visits, linkOf, active, byTime } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
 import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural } from '../core/util.js';
@@ -18,7 +18,9 @@ const arrivals = m => { const l = (m.pessoas || []).filter(p => p.chegada); retu
 const dayLabel = d => d === today() ? 'Hoje' : d === addDays(today(), 1) ? 'Amanhã' : fmtDate(d);
 
 export async function render(root, [param] = []) {
-  let v = await getVisits(), gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null, tab = ['pedidos', 'marcacoes', 'gestao'].includes(param) ? param : null;
+  let v = await getVisits();
+  if (v.config && !v.convidados) v = { id: 'visitas' }; // cópia de uma versão anterior
+  let gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null, tab = ['pedidos', 'marcacoes', 'gestao'].includes(param) ? param : null;
   const note = h('div', { id: 'vis-note', role: 'status' }), tabs = h('div', { class: 'seg', id: 'vis-tabs', role: 'group', 'aria-label': 'Visitas' }), ask = h('section', { class: 'card stack', id: 'vis-ask' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
     agenda = h('section', { class: 'card stack', id: 'vis-week' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' });
   const { url, secret } = await getAuto();
@@ -51,9 +53,12 @@ export async function render(root, [param] = []) {
       text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${gone ? 'Só sai da tua lista.' : m.reserva ? 'O lugar fica livre.' : 'O lugar fica livre. A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
     await act('eliminar', { id: m.id }, refuse ? 'Pedido recusado. Avisa a pessoa.' : gone || m.reserva ? 'Marcação eliminada' : 'Marcação eliminada. Avisa a pessoa.');
   };
+  // Só se diz de quem é o link quando a marcação está em nome de outra pessoa.
+  const via = m => { const g = v.convidados.find(x => x.id === m.convite); return g && !m.nome.toLowerCase().includes(g.nome.toLowerCase()) ? g.nome : ''; };
   const card = m => h('div', { class: 'stack-s visit', dataset: { visita: m.id } },
     h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
     arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
+    via(m) ? h('div', { class: 'small muted' }, `Pelo link de ${via(m)}`) : null,
     m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
     m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => act('mudar', { id: m.id, estado: 'ok' }, 'Visita aprovada'), 'btn-primary'), btn('Recusar', () => remove(m)))
       : btn('Eliminar marcação', () => remove(m), 'btn-block'));
@@ -65,22 +70,44 @@ export async function render(root, [param] = []) {
       ...(past.length ? [h('h2', null, 'Últimos 7 dias'), ...past.map(card)] : []));
   }
 
-  // ---- link
-  async function drawLink() {
-    const u = await linkOf(v), open = v.abertos.some(x => x.dia >= today()), on = !!u;
-    if (gone) return;
-    link.replaceChildren(...[h('h2', null, 'Link para as visitas'),
-      h('p', null, !on ? 'Abre os primeiros horários para criares o link.' : open ? 'Quem tiver o link pode marcar nos horários abertos, sem instalar nada. O link é sempre o mesmo.' : 'De momento, o link não mostra horários: não tens nenhum aberto.'),
-      on ? h('p', { class: 'small muted' }, 'A página não mostra o teu nome, o hospital nem o quarto. Envia-os tu, na mensagem.') : null,
-      on ? h('div', { class: 'two' },
-        btn('Enviar', async () => {
-          if (!navigator.share) { toast(await copyText(u) ? 'Link copiado' : 'Não foi possível copiar', 'ok'); return; }
-          try { await navigator.share({ text: 'Marca aqui a tua visita: ' + u }); } catch (e) { if (e.name !== 'AbortError') throw e; }
-        }, 'btn-primary', 'vis-share'),
-        btn('Copiar', async () => { const ok = await copyText(u); toast(ok ? 'Link copiado' : 'Não foi possível copiar', ok ? 'ok' : 'danger'); }, '', 'vis-copy')) : null,
-      on ? btn('Criar um link novo', async () => {
-        if (await confirmSheet({ title: 'Criar um link novo?', text: 'O link que já enviaste deixa de servir para marcar. As visitas já marcadas mantêm-se.', ok: 'Criar' })) await act('link', {}, 'Link novo criado');
-      }, 'btn-block', 'vis-new') : null].filter(Boolean));
+  // ---- pessoas: um link para cada uma
+  const share = async g => {
+    const text = `Olá, ${g.nome}. Marca aqui a tua visita. Este link é só teu: ${await linkOf(g)}`;
+    if (!navigator.share) { toast(await copyText(text) ? 'Mensagem copiada' : 'Não foi possível copiar', 'ok'); return; }
+    try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+  };
+  function guest(id) {
+    const g = v.convidados.find(x => x.id === id);
+    if (!g) return;
+    const s = sheet({ title: g.nome, content: h('div', { class: 'stack' },
+      h('p', null, 'Quem abrir este link vê as visitas desta pessoa e os horários livres.'),
+      btn('Enviar link', () => share(g), 'btn-primary btn-block', 'vis-gsend'),
+      btn('Copiar link', async () => { const ok = await copyText(await linkOf(g)); toast(ok ? 'Link copiado' : 'Não foi possível copiar', ok ? 'ok' : 'danger'); }, 'btn-block', 'vis-gcopy'),
+      btn('Trocar por um link novo', async () => {
+        if (!await confirmSheet({ title: 'Trocar o link?', text: `O link que ${g.nome} tem deixa de funcionar. As visitas mantêm-se. Tens de lhe enviar o novo.`, ok: 'Trocar' })) return;
+        await act('pessoa', { op: 'renovar', id }, 'Link novo criado'); s.close(); guest(id);
+      }, 'btn-block', 'vis-gnew'),
+      btn('Anular link', async () => {
+        if (!await confirmSheet({ title: 'Anular o link?', text: `${g.nome} deixa de poder ver ou marcar visitas. As já marcadas ficam na tua lista.`, ok: 'Anular', danger: true })) return;
+        await act('pessoa', { op: 'anular', id }, 'Link anulado'); s.close();
+      }, 'btn-danger btn-block', 'vis-gdel')) });
+  }
+  const addGuest = async nome => { await act('pessoa', { op: 'criar', nome }); return v.convidados.find(g => g.nome.toLowerCase() === nome.toLowerCase()); };
+  const nameOk = t => t.trim().replace(/\s+/g, ' ');
+  function drawLink() {
+    const typed = link.querySelector('#vis-gname')?.value || '', name = h('input', { type: 'text', maxlength: '60', autocomplete: 'off', id: 'vis-gname', value: typed });
+    link.replaceChildren(h('h2', null, 'Pessoas e links'),
+      h('p', { class: 'small' }, 'Só marca quem tiver um link teu. Cada pessoa usa sempre o mesmo, em qualquer telemóvel.'),
+      v.convidados.length ? h('div', null, v.convidados.map(g => h('button', { type: 'button', class: 'meal', dataset: { pessoa: g.id }, onClick: () => guest(g.id) }, h('b', { class: 'grow' }, g.nome), h('span', { class: 'muted', html: icons.right.replace('<svg', '<svg width="20" height="20"') })))) : '',
+      h('label', { class: 'field' }, h('span', null, 'Nome da pessoa'), name),
+      btn('Criar link', async () => {
+        const n = nameOk(name.value);
+        if (!n) { toast('Escreve o nome.', 'warn'); return; }
+        const g = await addGuest(n);
+        link.querySelector('#vis-gname').value = '';
+        if (g) guest(g.id);
+      }, 'btn-primary btn-block', 'vis-gadd'),
+      h('p', { class: 'small muted' }, 'A página não mostra o teu nome, o hospital nem o quarto. Envia-os tu, na mensagem.'));
   }
 
   // ---- semana: o que se escolhe aqui só fica aberto às visitas ao guardar
@@ -95,19 +122,19 @@ export async function render(root, [param] = []) {
   function reserve(x) {
     const free = v.config.lugares - v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })).reduce((a, m) => a + m.n, 0);
     const name = h('input', { type: 'text', maxlength: '60', autocomplete: 'off', id: 'vis-rname' }), count = h('select', { id: 'vis-rn' }, Array.from({ length: free }, (_, i) => h('option', { value: i + 1 }, people(i + 1))));
-    const keep = box(false), row = tick(keep, 'Guardar o nome para a próxima vez');
-    const known = () => v.config.pessoas.some(p => p.toLowerCase() === name.value.trim().toLowerCase());
-    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Nomes guardados' }, v.config.pessoas.map(p => h('button', { type: 'button', class: 'chip', onClick: () => { name.value = p; row.hidden = true; } }, p)));
+    const keep = box(false), row = tick(keep, 'Criar também um link para esta pessoa');
+    const known = () => v.convidados.some(g => g.nome.toLowerCase() === nameOk(name.value).toLowerCase());
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Pessoas' }, v.convidados.map(g => h('button', { type: 'button', class: 'chip', onClick: () => { name.value = g.nome; row.hidden = true; } }, g.nome)));
     name.addEventListener('input', () => { row.hidden = known(); });
     keep.id = 'vis-rkeep';
     sheet({ title: 'Reservar lugar', content: h('div', { class: 'stack' }, h('p', null, `${dayLabel(x.dia)}, das ${x.de} às ${x.ate}. Podes reservar antes de abrir o horário.`),
-      v.config.pessoas.length ? chips : null, h('label', { class: 'field' }, h('span', null, 'Nome'), name), row, h('label', { class: 'field' }, h('span', null, 'Quantas pessoas'), count)),
+      v.convidados.length ? chips : null, h('label', { class: 'field' }, h('span', null, 'Nome'), name), row, h('label', { class: 'field' }, h('span', null, 'Quantas pessoas'), count)),
       actions: [{ label: 'Reservar', kind: 'primary', onClick: async () => {
-        const nome = name.value.trim();
+        const nome = nameOk(name.value);
         if (!nome) { toast('Escreve o nome.', 'warn'); return false; }
         try {
           v = await visits('reservar', { nome, n: Number(count.value), dia: x.dia, de: x.de, ate: x.ate });
-          if (keep.checked && !known()) v = await visits('config', { config: { pessoas: [...v.config.pessoas, nome].slice(-12) } });
+          if (keep.checked && !known()) await addGuest(nome).catch(e => toast(e.message, 'danger')); // a reserva já está feita
         } catch (e) { toast(e.message, 'danger'); draw(); return false; }
         toast('Lugar reservado', 'ok'); draw();
       } }] });
@@ -165,13 +192,12 @@ export async function render(root, [param] = []) {
     conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
       h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats),
       tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
-      c.pessoas.length ? h('div', { class: 'stack-s' }, h('div', { class: 'label' }, 'Nomes guardados para reservas'), c.pessoas.map(p => { const x = h('div', { class: 'row' }, h('span', { class: 'grow' }, p), h('button', { type: 'button', class: 'btn-text', onClick: () => { dirty = true; c.pessoas = c.pessoas.filter(y => y !== p); x.remove(); } }, 'Tirar')); return x; })) : '',
       h('label', { class: 'field' }, h('span', null, 'Mensagem na página'), text, h('span', { class: 'hint' }, 'Quem tiver o link lê isto. Não escrevas dados de saúde.')),
       btn('Guardar regras', async () => {
         const j = c.janelas.slice().sort((a, b) => a.de < b.de ? -1 : 1);
         if (j.some(x => !x.de || !x.ate || x.de >= x.ate)) { toast('Cada horário precisa de um início e de um fim mais tarde.', 'warn'); return; }
         if (j.some((x, i) => i && x.de < j[i - 1].ate)) { toast('Há horários sobrepostos.', 'warn'); return; }
-        const msg = { janelas: j, pessoas: c.pessoas, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim() };
+        const msg = { janelas: j, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim() };
         v = await visits('config', { config: msg }); dirty = false; toast('Guardado', 'ok'); draw();
       }, 'btn-primary btn-block', 'vis-save'));
   }

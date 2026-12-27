@@ -5,7 +5,8 @@
  * - Permissão pedida (drive.file): só alcança os ficheiros que este próprio script criou.
  * - Lembretes: à hora marcada, pede à Apple que mostre uma notificação vazia no telemóvel. O texto é escolhido lá.
  *   Para isso pede mais duas permissões: ligar a serviços externos (só usa *.push.apple.com) e correr a horas certas.
- * - Visitas: serve uma página onde quem tiver o link marca visitas. Só mostra as horas livres, nunca quem marcou nem os backups.
+ * - Visitas: serve uma página onde cada pessoa convidada, com um link só dela, marca visitas. Só mostra os horários
+ *   livres e as visitas dessa pessoa, nunca as dos outros nem os backups.
  * - Não há segredos neste ficheiro. O segredo é criado por setup() e fica nas propriedades do script.
  *
  * Correr setup() uma vez no editor e copiar o segredo que aparece no registo de execução.
@@ -224,16 +225,17 @@ function enviar_(p, c, agora) {
 // Cada horário (janela) é um só bloco: quem marca ocupa um lugar nele, e as pessoas combinam entre si quem entra e quando.
 // Só se podem marcar os horários que o dono abriu ('v-abertos'). Reservar um lugar pela app não precisa de o horário estar aberto.
 // Cada marcação fica numa propriedade 'v:<id>'. Os dados de quem visita apagam-se VISITAS_DIAS dias depois da visita.
+// Cada pessoa convidada fica em 'p:<id>', com o código do link dela. Fica até o dono anular o link.
 // Funções sem _ no fim (visitas...) são as únicas que a página usa. Nenhuma devolve nomes de outras pessoas.
 var VISITAS_DIAS = 7, VISITAS_MAX = 200;
-var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/;
+var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{8}$/, PESSOAS_MAX = 60;
 var VISITAS = { janelas: [{ de: '11:00', ate: '14:30' }, { de: '16:00', ate: '19:30' }], lugares: 2, umaDeCada: true, aprovar: true,
-  pessoas: [], nota: '', url: '', fuso: 'Europe/Lisbon' };
+  nota: '', url: '', fuso: 'Europe/Lisbon' };
 
 function doGet(e) {
   var q = (e && e.parameter) || {}, dados;
   try {
-    dados = q.m ? { minha: String(q.m), r: JSON.parse(visitasMinha(String(q.m))) } : { codigo: String(q.v || ''), r: JSON.parse(visitasVer(String(q.v || ''))) };
+    dados = { codigo: String(q.v || ''), r: JSON.parse(visitasVer(String(q.v || ''))) };
   } catch (err) { console.error(err && err.message); dados = { r: { ok: false, error: 'interno' } }; }
   var json = JSON.stringify(dados).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
   return HtmlService.createHtmlOutput(PAGINA_VISITAS.split('/*DADOS*/null').join(json))
@@ -251,10 +253,18 @@ function agora_(c) {
   var d = new Date();
   return { dia: Utilities.formatDate(d, c.fuso, 'yyyy-MM-dd'), min: minutos_(Utilities.formatDate(d, c.fuso, 'HH:mm')) };
 }
-function marcacoes_(p) {
+function lista_(p, prefixo) {
   var t = p.getProperties();
-  return Object.keys(t).filter(function (k) { return k.indexOf('v:') === 0; }).map(function (k) { return JSON.parse(t[k]); });
+  return Object.keys(t).filter(function (k) { return k.indexOf(prefixo) === 0; }).map(function (k) { return JSON.parse(t[k]); });
 }
+function marcacoes_(p) { return lista_(p, 'v:'); }
+function convidados_(p) { return lista_(p, 'p:').sort(function (a, b) { return a.nome.localeCompare(b.nome); }); }
+/** A pessoa a quem pertence o link, ou null. */
+function quem_(p, codigo) {
+  if (!/^[0-9a-f]{24}$/.test(codigo)) return null;
+  return convidados_(p).filter(function (x) { return igual_(x.codigo, codigo); })[0] || null;
+}
+function mesmoNome_(a, b) { return a.toLowerCase() === b.toLowerCase(); }
 function ativa_(m) { return m.estado === 'ok' || m.estado === 'pedido'; }
 
 function abertos_(p) { return JSON.parse(p.getProperty('v-abertos') || '[]'); }
@@ -274,29 +284,20 @@ function livres_(c, marc, x) {
   return Math.max(0, n);
 }
 
-/** Horários com lugar e, para quem já marcou neste telemóvel, as suas próprias visitas. Os cheios não saem daqui. */
-function visitasVer(codigo, chaves) {
-  var p = PropertiesService.getScriptProperties();
-  if (!igual_(codigo, p.getProperty('v-codigo'))) return JSON.stringify({ ok: false, error: 'link' });
-  var c = config_(p);
-  var marc = marcacoes_(p), agora = agora_(c), l = (Array.isArray(chaves) ? chaves : []).slice(0, 30).filter(function (k) { return CHAVE.test(k); });
+/** Horários com lugar e as visitas de quem abriu o seu link. Os horários cheios não saem daqui. */
+function visitasVer(codigo) {
+  var p = PropertiesService.getScriptProperties(), eu = quem_(p, codigo);
+  if (!eu) return JSON.stringify({ ok: false, error: 'link' });
+  var c = config_(p), marc = marcacoes_(p), agora = agora_(c);
   var dias = horarios_(c, marc, abertos_(p), agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
-  var minhas = marc.filter(function (m) { return l.indexOf(m.chave) >= 0 && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
-    .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(c, m); });
-  return JSON.stringify({ ok: true, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota });
+  var minhas = marc.filter(function (m) { return m.convite === eu.id && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
+    .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(publica_);
+  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota });
 }
 
-/** O que a pessoa pode ver da sua própria marcação. A chave só existe no link dela. */
-function publica_(c, m) {
-  return { ok: true, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado, link: c.url ? c.url + '?m=' + m.chave : '' };
-}
-function achar_(p, chave) {
-  if (!CHAVE.test(chave)) return null;
-  return marcacoes_(p).filter(function (m) { return igual_(m.chave, chave); })[0] || null;
-}
-function visitasMinha(chave) {
-  var p = PropertiesService.getScriptProperties(), m = achar_(p, chave);
-  return JSON.stringify(m ? publica_(config_(p), m) : { ok: false, error: 'link' });
+/** O que a pessoa pode ver da sua própria marcação. */
+function publica_(m) {
+  return { ok: true, id: m.id, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado };
 }
 
 /** 'Ana', 'Ana e Rui', 'Ana, Rui e Eva'. */
@@ -318,14 +319,14 @@ function comTranca_(fn) {
 
 /** pedido: {chave, pessoas: [{nome, chegada}], dia, hora}. Um nome por pessoa; a chegada prevista pode faltar. A chave é criada na página: repetir o mesmo pedido não marca duas vezes. */
 function visitasMarcar(codigo, pedido) {
-  var p = PropertiesService.getScriptProperties(), nova = false;
-  if (!igual_(codigo, p.getProperty('v-codigo'))) return JSON.stringify({ ok: false, error: 'link' });
+  var p = PropertiesService.getScriptProperties(), nova = false, eu = quem_(p, codigo);
+  if (!eu) return JSON.stringify({ ok: false, error: 'link' });
   var q = pedido || {}, lista = Array.isArray(q.pessoas) && q.pessoas.length <= 10 ? q.pessoas.map(function (x) { return { nome: nome_(x && x.nome), chegada: (x && x.chegada) || '' }; }) : [];
   var certo = lista.length > 0 && lista.every(function (x) { return x.nome && (x.chegada === '' || HORA.test(x.chegada)); });
   if (!certo || !CHAVE.test(q.chave) || !DIA.test(q.dia) || !HORA.test(q.hora)) return JSON.stringify({ ok: false, error: 'formato' });
   var r = comTranca_(function () {
-    var c = config_(p), antes = achar_(p, q.chave);
-    if (antes) return publica_(c, antes);
+    var c = config_(p), antes = marcacoes_(p).filter(function (m) { return m.convite === eu.id && m.chave === q.chave; })[0];
+    if (antes) return publica_(antes);
     limparVisitas_(p, c);
     var marc = marcacoes_(p);
     if (marc.length >= VISITAS_MAX) return { ok: false, error: 'cheio' };
@@ -333,28 +334,29 @@ function visitasMarcar(codigo, pedido) {
     horarios_(c, marc, abertos_(p), agora_(c)).forEach(function (d) { if (d.dia === q.dia) d.horas.forEach(function (h) { if (h[0] === q.hora) { ate = h[1]; livre = h[2]; } }); });
     if (livre < lista.length) return { ok: false, error: 'cheio' };
     if (lista.some(function (x) { return x.chegada && (x.chegada < q.hora || x.chegada >= ate); })) return { ok: false, error: 'formato' };
-    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
+    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, convite: eu.id, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
     p.setProperty('v:' + m.id, JSON.stringify(m));
     guardarAviso_(p, m.estado === 'pedido' ? 'pedido' : 'nova', m);
     nova = true;
-    return publica_(c, m);
+    return publica_(m);
   });
   if (nova) avisar_(p);
   return JSON.stringify(r);
 }
 
-function visitasDesmarcar(chave) {
-  var p = PropertiesService.getScriptProperties(), mudou = false;
+function visitasDesmarcar(codigo, id) {
+  var p = PropertiesService.getScriptProperties(), mudou = false, eu = quem_(p, codigo);
+  if (!eu) return JSON.stringify({ ok: false, error: 'link' });
   var r = comTranca_(function () {
-    var m = achar_(p, chave);
-    if (!m) return { ok: false, error: 'link' };
+    var m = JSON.parse((ID.test(id) && p.getProperty('v:' + id)) || 'null');
+    if (!m || m.convite !== eu.id) return { ok: false, error: 'formato' };
     if (ativa_(m)) {
       m.estado = 'desmarcada';
       p.setProperty('v:' + m.id, JSON.stringify(m));
       guardarAviso_(p, 'desmarcada', m);
       mudou = true;
     }
-    return publica_(config_(p), m);
+    return publica_(m);
   });
   if (mudou) avisar_(p);
   return JSON.stringify(r);
@@ -390,26 +392,26 @@ function visitas_(m, p) {
   return comTranca_(function () {
     var c = config_(p), erro = null;
     if (URL_APP.test(m.url) && FUSO.test(m.fuso) && (m.url !== c.url || m.fuso !== c.fuso)) { c.url = m.url; c.fuso = m.fuso; p.setProperty('visitas', JSON.stringify(c)); }
-    if (m.acao !== 'visitas' && !p.getProperty('v-codigo')) p.setProperty('v-codigo', novoTexto_().slice(0, 24));
+    nomesAntigos_(p);
     if (m.acao === 'visitas-config') erro = guardarConfig_(p, c, m.config);
     else if (m.acao === 'visitas-semana') erro = guardarSemana_(p, c, m);
     else if (m.acao === 'visitas-reservar') erro = reservar_(p, c, m);
-    else if (m.acao === 'visitas-link') p.setProperty('v-codigo', novoTexto_().slice(0, 24));
+    else if (m.acao === 'visitas-pessoa') erro = pessoa_(p, m);
     else if (m.acao === 'visitas-mudar') {
-      var v = JSON.parse((/^[0-9a-f]{8}$/.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
+      var v = JSON.parse((ID.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
       if (!v) erro = 'desapareceu';
       else if (m.estado !== 'ok' && m.estado !== 'cancelada') erro = 'formato';
       else if (!ativa_(v)) erro = 'mudou'; // a pessoa desmarcou entretanto
       else { v.estado = m.estado; p.setProperty('v:' + v.id, JSON.stringify(v)); }
     } else if (m.acao === 'visitas-eliminar') { // sai da lista do dono; o link da pessoa continua a dizer que foi cancelada
-      var x = JSON.parse((/^[0-9a-f]{8}$/.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
+      var x = JSON.parse((ID.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
       if (!x) erro = 'desapareceu';
       else { if (ativa_(x)) x.estado = 'cancelada'; x.oculta = true; p.setProperty('v:' + x.id, JSON.stringify(x)); }
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), codigo: p.getProperty('v-codigo'), abertos: abertos_(p), push: !!p.getProperty('lembretes'),
-      marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva }; }) };
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'),
+      marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '' }; }) };
   });
 }
 
@@ -432,25 +434,53 @@ function guardarSemana_(p, c, m) {
   return null;
 }
 
-/** Lugar guardado pelo dono para alguém. Fica logo aprovado. */
+/** op: 'criar' {nome}, 'renovar' {id} (o link anterior deixa de servir), 'anular' {id}. As marcações da pessoa ficam. */
+function pessoa_(p, m) {
+  if (m.op === 'criar') {
+    var nome = nome_(m.nome), l = convidados_(p);
+    if (!nome) return 'formato';
+    if (l.some(function (x) { return mesmoNome_(x.nome, nome); })) return 'repetido';
+    if (l.length >= PESSOAS_MAX) return 'muitos';
+    var id = Utilities.getUuid().slice(0, 8);
+    p.setProperty('p:' + id, JSON.stringify({ id: id, nome: nome, codigo: novoTexto_().slice(0, 24) }));
+    // Reservas feitas antes de a pessoa ter link passam a aparecer no link dela.
+    marcacoes_(p).forEach(function (x) { if (x.reserva && !x.convite && mesmoNome_(x.nome, nome)) { x.convite = id; p.setProperty('v:' + x.id, JSON.stringify(x)); } });
+    return null;
+  }
+  var eu = JSON.parse((ID.test(m.id) && p.getProperty('p:' + m.id)) || 'null');
+  if (!eu) return 'sempessoa';
+  if (m.op === 'anular') p.deleteProperty('p:' + eu.id);
+  else if (m.op === 'renovar') { eu.codigo = novoTexto_().slice(0, 24); p.setProperty('p:' + eu.id, JSON.stringify(eu)); }
+  else return 'formato';
+  return null;
+}
+/** Uma versão anterior guardava só nomes para reservas e um link geral: os nomes passam a pessoas, o link geral deixa de existir. */
+function nomesAntigos_(p) {
+  var c = JSON.parse(p.getProperty('visitas') || '{}');
+  if (p.getProperty('v-codigo')) p.deleteProperty('v-codigo');
+  if (!c.pessoas) return;
+  c.pessoas.forEach(function (n) { pessoa_(p, { op: 'criar', nome: n }); });
+  delete c.pessoas;
+  p.setProperty('visitas', JSON.stringify(c));
+}
+
+/** Lugar guardado pelo dono para alguém. Fica logo aprovado e aparece no link dessa pessoa, se tiver um. */
 function reservar_(p, c, m) {
   var nome = nome_(m.nome), marc = marcacoes_(p);
   if (!nome || !DIA.test(m.dia) || !semSobrepor_([m]) || !(m.n >= 1 && m.n % 1 === 0) || m.dia < agora_(c).dia) return 'formato';
   if (marc.length >= VISITAS_MAX || livres_(c, marc, m) < m.n) return 'semlugar';
-  var id = Utilities.getUuid().slice(0, 8);
-  p.setProperty('v:' + id, JSON.stringify({ id: id, chave: novoTexto_().slice(0, 32), nome: nome, n: m.n, dia: m.dia, hora: m.de, ate: m.ate, estado: 'ok', reserva: true, t: Date.now() }));
+  var id = Utilities.getUuid().slice(0, 8), eu = convidados_(p).filter(function (x) { return mesmoNome_(x.nome, nome); })[0];
+  p.setProperty('v:' + id, JSON.stringify({ id: id, convite: eu ? eu.id : '', nome: nome, n: m.n, dia: m.dia, hora: m.de, ate: m.ate, estado: 'ok', reserva: true, t: Date.now() }));
   return null;
 }
 
 function guardarConfig_(p, c, n) {
   if (!n || typeof n !== 'object') return 'formato';
-  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'pessoas', 'nota'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
+  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
   var certo = Array.isArray(c.janelas) && c.janelas.length > 0 && c.janelas.length <= 6 && semSobrepor_(c.janelas) &&
     c.lugares >= 1 && c.lugares <= 10 && c.lugares % 1 === 0 && typeof c.umaDeCada === 'boolean' && typeof c.aprovar === 'boolean' &&
-    Array.isArray(c.pessoas) && c.pessoas.length <= 12 && c.pessoas.every(function (x) { return typeof x === 'string' && nome_(x); }) &&
     typeof c.nota === 'string' && c.nota.length <= 300;
   if (!certo) return 'formato';
-  c.pessoas = c.pessoas.map(nome_);
   c.janelas = c.janelas.map(function (j) { return { de: j.de, ate: j.ate }; }).sort(function (a, b) { return a.de < b.de ? -1 : 1; });
   p.setProperty('visitas', JSON.stringify(c));
   return null;
@@ -531,7 +561,7 @@ select{padding-right:42px;background-repeat:no-repeat;background-position:right 
 <main id="m"></main>
 <script>
 var D = /*DADOS*/null;
-var M = document.getElementById('m'), codigo = D.codigo, estado = null, dia = null, hora = null, ate = '', chave = null, quem = [{ nome: '', chegada: '' }];
+var M = document.getElementById('m'), codigo = D.codigo, estado = null, dia = null, hora = null, ate = '', chave = null, quem = [{ nome: (D.r && D.r.eu) || '', chegada: '' }];
 var WD = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 var MO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 var ERR = {
@@ -576,9 +606,6 @@ function chamar(f, a, cb) {
 function mostrar() { M.replaceChildren.apply(M, arguments); }
 function novaChave() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
-// As chaves das marcações feitas neste telemóvel. O Safari pode apagá-las: o link de cada marcação serve sempre.
-function lembradas() { try { return JSON.parse(localStorage.getItem('visitas') || '[]').filter(function (k) { return typeof k === 'string'; }); } catch (x) { return []; } }
-function lembrar(k) { try { localStorage.setItem('visitas', JSON.stringify([k].concat(lembradas().filter(function (y) { return y !== k; })).slice(0, 30))); } catch (x) { /* sem memória */ } }
 function minhasVisitas(l) {
   if (!l || !l.length) return '';
   var E = { ok: 'Marcada', pedido: 'À espera de confirmação', cancelada: 'Cancelada' }, I = { ok: 'certo', pedido: 'espera', cancelada: 'nao' };
@@ -589,13 +616,13 @@ function minhasVisitas(l) {
 }
 function voltar() {
   mostrar(el('section', { role: 'status' }, el('p', null, 'A abrir os horários')));
-  chamar('visitasVer', [codigo, lembradas()], function (y) { if (y.ok) { estado = y; hora = null; chave = null; escolher(); scrollTo(0, 0); } else falha(y.error); });
+  chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; hora = null; chave = null; escolher(); scrollTo(0, 0); } else falha(y.error); });
 }
 
 function escolher(aviso) {
   var r = estado, tuas = minhasVisitas(r.minhas);
-  if (!r.dias.length) { titulo('Marcar visita'); return mostrar(tuas, el('section', null, el('h2', null, 'Não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
-  titulo('Marcar visita', 'Escolhe quando queres vir.');
+  if (!r.dias.length) { titulo('Olá, ' + r.eu); return mostrar(tuas, el('section', null, el('h2', null, 'Não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
+  titulo('Olá, ' + r.eu, 'Escolhe quando queres vir.');
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
   if (!d) { d = r.dias[0]; dia = d.dia; hora = null; }
   var livres = 0;
@@ -667,32 +694,25 @@ function formulario(r, livres) {
     M.querySelectorAll('button,input,select').forEach(function (x) { x.disabled = true; });
     chave = chave || novaChave();
     chamar('visitasMarcar', [codigo, { chave: chave, pessoas: quem, dia: dia, hora: hora }], function (x) {
-      if (x.ok) { lembrar(chave); return minha(x, true); }
+      if (x.ok) return minha(x, true);
       // Sem resposta, a marcação pode ter ficado feita: a mesma chave serve para repetir sem marcar duas vezes.
       if (x.error === 'rede') { escolher(erro('rede')); return scrollTo(0, 0); }
       chave = null;
-      chamar('visitasVer', [codigo, lembradas()], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
+      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
     });
   } }, r.aprovar ? 'Pedir visita' : 'Marcar visita');
   return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos, e, b,
-    el('p', { 'class': 'muted' }, 'Os nomes só são vistos por quem vais visitar e são apagados uma semana depois da visita.'));
+    el('p', { 'class': 'muted' }, 'Os nomes desta marcação só são vistos por quem vais visitar e são apagados uma semana depois da visita.'));
 }
 function minha(x, agora) {
   var T = { ok: ['Visita marcada', 'Está tudo certo. Até lá!', 'ok', 'certo'], pedido: ['Pedido enviado', 'Falta a confirmação de quem vais visitar.', '', 'espera'], cancelada: ['Visita cancelada', 'Quem ias visitar cancelou esta visita.', 'no', 'nao'], desmarcada: ['Visita desmarcada', 'O lugar ficou livre para outra pessoa.', 'no', 'nao'] }[x.estado];
   titulo(T[0], T[1]);
-  var ativa = x.estado === 'ok' || x.estado === 'pedido', k = x.link ? x.link.split('?m=')[1] : D.minha || chave, armado = false;
+  var ativa = x.estado === 'ok' || x.estado === 'pedido', armado = false;
   var e = el('p', { 'class': 'err', role: 'alert', hidden: true });
-  var link = el('input', { type: 'text', readonly: true, 'aria-label': 'Link da tua marcação' });
-  link.value = x.link; link.onfocus = function () { link.select(); };
-  var copiar = el('button', { type: 'button', id: 'copiar', onclick: function () {
-    link.focus(); link.select(); link.setSelectionRange(0, 9999);
-    var ok = false; try { ok = document.execCommand('copy'); } catch (z) { ok = false; }
-    copiar.textContent = ok ? 'Copiado' : 'Mantém o dedo no link para o copiar';
-  } }, 'Copiar link');
   var b = el('button', { type: 'button', 'class': 'danger', id: 'desmarcar', onclick: function () {
     if (!armado) { armado = true; b.textContent = 'Tocar outra vez para desmarcar'; return; }
     b.disabled = true; b.textContent = 'A desmarcar';
-    chamar('visitasDesmarcar', [k], function (y) {
+    chamar('visitasDesmarcar', [codigo, x.id], function (y) {
       if (y.ok) return minha(y, true);
       e.hidden = false; e.textContent = erro(y.error); b.disabled = false; armado = false; b.textContent = 'Desmarcar visita';
     });
@@ -701,15 +721,13 @@ function minha(x, agora) {
   (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, 'chega às ' + q.chegada) : '')); });
   mostrar(
     el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, 'Das ' + x.hora + ' às ' + x.ate)), lista),
-    ativa && x.link ? el('section', null, el('h2', null, 'Guarda este link'), el('p', null, (x.estado === 'pedido' ? 'É nele que vês a resposta. ' : 'Mostra se a visita se mantém. ') + 'Abre-o antes de saíres de casa, porque esta página não envia avisos.'), link, copiar) : '',
-    codigo ? el('button', { type: 'button', id: 'voltar', onclick: voltar }, 'Ver horários livres') : '',
+    ativa ? el('p', { 'class': 'note' }, (x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.') : '',
+    el('button', { type: 'button', id: 'voltar', onclick: voltar }, 'Ver as minhas visitas e os horários livres'),
     ativa ? el('div', null, e, b) : '');
   if (agora) scrollTo(0, 0);
 }
 function falha(c) { titulo('Marcar visita'); mostrar(el('section', null, el('p', null, erro(c)))); }
 if (!D.r.ok) falha(D.r.error);
-else if (D.minha) { lembrar(D.minha); minha(D.r); }
-else if (lembradas().length) voltar();
 else { estado = D.r; escolher(); }
 </script>
 </body>
