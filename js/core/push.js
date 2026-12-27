@@ -86,6 +86,19 @@ export async function enable(list) {
   if (await Notification.requestPermission() !== 'granted') throw new PushError('recusada');
   await send(list);
 }
+/** Onde está cada aviso: agendamento, último envio e última receção neste telemóvel. problem: texto, ou null se estiver tudo bem. */
+export async function status() {
+  const a = await post({ acao: 'lembretes-estado' }).catch(e => { if (e.code === 'formato') return null; throw e; });
+  if (!a) return { problem: 'O script do Google ainda não sabe dizer se envia os avisos. Atualiza-o com os passos abaixo.' };
+  const r = await (await caches.open('diario-lembretes')).match(new URL('recebido.json', document.baseURI).href), got = r ? (await r.json()).t : null;
+  const last = a.ultimo, wait = Date.now() - (a.verificou || 0);
+  const problem = !a.gatilho || !a.verificou ? 'O Google ainda não verificou as horas. Se correste agora a função setup, espera 5 minutos. Se não, corre-a outra vez.'
+    : wait > 20 * 60e3 ? 'O Google deixou de verificar as horas. Corre a função setup outra vez.'
+    : !a.ligado ? MSG.expirou
+    : last && !last.ok ? 'O último aviso falhou. ' + new PushError(last.erro, last.detalhe).message
+    : last && (got || 0) < last.t - 60e3 && Date.now() - last.t > 60 * 60e3 ? 'O Google enviou o último aviso, mas ele não chegou a este iPhone. Vê as notificações da app e os modos de concentração.' : null;
+  return { problem, checked: a.verificou, sent: last && last.ok ? last.t : null, got };
+}
 export async function test() { await post({ acao: 'lembretes-teste' }); }
 export async function disable() {
   await post({ acao: 'lembretes-parar' }).catch(e => { if (e.code !== 'semscript') throw e; });

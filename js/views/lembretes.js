@@ -1,7 +1,8 @@
 // Lembretes diários: horas escolhidas aqui, notificações enviadas pelo script do utilizador (ver core/push.js).
 import { getSettings, saveSettings } from '../core/settings.js';
-import { getPush, enable, disable, test, sync } from '../core/push.js';
-import { h, toast, errorText, debounce, confirmSheet } from '../core/util.js';
+import { getPush, enable, disable, test, sync, status } from '../core/push.js';
+import { h, toast, errorText, debounce, confirmSheet, today, localDate, fmtDate } from '../core/util.js';
+import { logError } from '../core/errlog.js';
 import { icons } from '../core/icons.js';
 
 export const REMINDERS = [
@@ -49,12 +50,27 @@ export async function render(root) {
     } }, label);
     return b;
   };
+  const flow = h('div', { class: 'stack-s small', id: 'rem-flow', role: 'status' });
+  const at = t => { if (!t) return 'ainda nenhum'; const d = new Date(t), k = localDate(d); return `${k === today() ? 'hoje' : fmtDate(k, 'short')} às ${d.toTimeString().slice(0, 5)}`; };
+  async function drawFlow() {
+    flow.replaceChildren(h('p', { class: 'muted' }, 'A perguntar ao Google como estão os avisos'));
+    let c;
+    try {
+      const st = await status();
+      if (st.problem) logError('Lembretes: ' + st.problem);
+      c = [st.problem ? h('p', { class: 'note warn' }, st.problem) : null,
+        'checked' in st ? h('p', { class: 'muted' }, `Última verificação das horas: ${at(st.checked)}. Último aviso enviado à hora: ${at(st.sent)}. Último recebido neste iPhone, testes incluídos: ${at(st.got)}.`) : null];
+    } catch (e) { console.warn('estado dos lembretes', e); c = [h('p', { class: 'muted' }, 'Não consegui ver o estado. ' + e.message)]; }
+    flow.replaceChildren(...c.filter(Boolean));
+  }
   async function draw() {
     const p = await getPush();
     if (gone) return;
+    if (p.on && !p.error) drawFlow();
     box.replaceChildren(h('h2', null, 'Notificações'), ...(p.on ? [
       h('p', { class: p.error ? 'note danger' : '', id: 'rem-status' }, p.error || 'Ligadas. Recebes o aviso mesmo com a app fechada.'),
       p.error ? h('a', { class: 'btn btn-block', href: '#erros' }, 'Ver e copiar o erro') : null,
+      p.error ? null : flow,
       btn('rem-test', 'Enviar notificação de teste', async () => { await test(); toast('Enviada. Deve chegar em segundos.', 'ok'); }),
       btn('rem-off', 'Desligar', async () => { if (await confirmSheet({ title: 'Desligar os lembretes?', text: 'Deixas de receber os avisos diários.', ok: 'Desligar' })) await disable(); })
     ].filter(Boolean) : [

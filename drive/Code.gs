@@ -23,7 +23,10 @@ function setup() {
     p.setProperty('pasta', f.id);
   }
   if (!p.getProperty('segredo')) p.setProperty('segredo', novoTexto_());
-  if (!temGatilho_()) ScriptApp.newTrigger('enviarLembretes').timeBased().everyMinutes(5).create();
+  // Refazer sempre o agendamento: um que tenha sido criado antes de todas as autorizações pode falhar em silêncio.
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'enviarLembretes') ScriptApp.deleteTrigger(t); });
+  p.deleteProperty('verificou');
+  ScriptApp.newTrigger('enviarLembretes').timeBased().everyMinutes(5).create();
   console.log('Segredo para colar na app: ' + p.getProperty('segredo'));
 }
 
@@ -145,6 +148,9 @@ function lembretes_(m, p) {
     var r = enviar_(p, c, Date.now());
     return r.ok ? { ok: true } : { ok: false, error: r.erro, detalhe: r.detalhe };
   }
+  if (m.acao === 'lembretes-estado') {
+    return { ok: true, gatilho: temGatilho_(), ligado: !!p.getProperty('lembretes'), verificou: Number(p.getProperty('verificou')) || null, ultimo: JSON.parse(p.getProperty('ultimo') || 'null') };
+  }
   if (m.acao !== 'lembretes') return { ok: false, error: 'formato' };
   var certo = PUSH.test(m.endpoint) && /^[\w-]{87}$/.test(m.chave) && /^[\w+\/-]{1,64}$/.test(m.fuso) && m.slot > 0 && m.slot % 1 === 0 &&
     Array.isArray(m.horas) && m.horas.length <= 12 && m.horas.every(function (h) { return HORA.test(h); }) &&
@@ -167,7 +173,17 @@ function esquecer_(p) {
 
 /** Corre de 5 em 5 minutos (gatilho criado por setup). */
 function enviarLembretes() {
-  var p = PropertiesService.getScriptProperties(), c = JSON.parse(p.getProperty('lembretes') || 'null');
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('verificou', String(Date.now())); // a app mostra-o, para se ver se o agendamento está vivo
+  try { verHoras_(p); }
+  catch (err) {
+    p.setProperty('ultimo', JSON.stringify({ t: Date.now(), ok: false, erro: 'interno', detalhe: String(err && err.message).slice(0, 200) }));
+    throw err;
+  }
+}
+
+function verHoras_(p) {
+  var c = JSON.parse(p.getProperty('lembretes') || 'null');
   if (!c || !c.horas.length) return;
   var agora = Date.now(), hm = Utilities.formatDate(new Date(agora), c.fuso, 'HH:mm').split(':'), min = hm[0] * 60 + Number(hm[1]);
   var feitos = JSON.parse(p.getProperty('avisados') || '{}'), devidos = {};
@@ -178,7 +194,9 @@ function enviarLembretes() {
     if (feitos[h] !== dia) devidos[h] = dia;
   });
   if (!Object.keys(devidos).length) return;
-  if (!enviar_(p, c, agora).ok) return; // tenta outra vez daqui a 5 minutos, até ATRASO
+  var r = enviar_(p, c, agora);
+  p.setProperty('ultimo', JSON.stringify({ t: agora, ok: r.ok, erro: r.erro, detalhe: r.detalhe, horas: Object.keys(devidos) }));
+  if (!r.ok) return; // tenta outra vez daqui a 5 minutos, até ATRASO
   var fica = {};
   c.horas.forEach(function (h) { var d = devidos[h] || feitos[h]; if (d) fica[h] = d; });
   p.setProperty('avisados', JSON.stringify(fica));
