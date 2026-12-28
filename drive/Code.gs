@@ -231,9 +231,9 @@ function enviar_(p, c, agora) {
 var VISITAS_DIAS = 7, VISITAS_MAX = 200;
 // O QR code de entrada é o mesmo para todas as visitas: uma imagem pequena, guardada aos bocados em 'q:<bocado>' (cada propriedade leva 9 KB).
 var QR = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/]+={0,2}$/, QR_MAX = 27000, BOCADO = 9000;
-var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{8}$/, PESSOAS_MAX = 60;
+var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{8}$/, PESSOAS_MAX = 60, LINGUA = /^(pt|en)$/;
 var VISITAS = { janelas: [{ de: '11:00', ate: '14:30' }, { de: '16:00', ate: '19:30' }], lugares: 2, umaDeCada: true, aprovar: true,
-  nota: '', regras: '', url: '', fuso: 'Europe/Lisbon' };
+  nota: '', regras: '', notaEn: '', regrasEn: '', url: '', fuso: 'Europe/Lisbon' };
 
 function doGet(e) {
   var q = (e && e.parameter) || {}, dados;
@@ -242,7 +242,7 @@ function doGet(e) {
   } catch (err) { console.error(err && err.message); dados = { r: { ok: false, error: 'interno' } }; }
   var json = JSON.stringify(dados).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
   return HtmlService.createHtmlOutput(PAGINA_VISITAS.split('/*DADOS*/null').join(json))
-    .setTitle('Marcar visita').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .setTitle('Marcar visita / Book a visit').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 function minutos_(h) { return h.slice(0, 2) * 60 + Number(h.slice(3, 5)); }
@@ -295,7 +295,7 @@ function visitasVer(codigo) {
   var dias = horarios_(c, marc, abertos_(p), agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
   var minhas = marc.filter(function (m) { return m.convite === eu.id && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
     .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(m, p); });
-  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras });
+  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras, notaEn: c.notaEn, regrasEn: c.regrasEn, lingua: eu.lingua || '' });
 }
 
 /** O que a pessoa pode ver da sua própria marcação. O QR code de entrada só sai daqui com a visita confirmada e ainda por acontecer. */
@@ -336,7 +336,7 @@ function comTranca_(fn) {
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
-/** pedido: {chave, pessoas: [{nome, chegada}], dia, hora}. Um nome por pessoa; a chegada prevista pode faltar. A chave é criada na página: repetir o mesmo pedido não marca duas vezes. */
+/** pedido: {chave, pessoas: [{nome, chegada}], dia, hora, lingua}. Um nome por pessoa; a chegada prevista pode faltar. A chave é criada na página: repetir o mesmo pedido não marca duas vezes. */
 function visitasMarcar(codigo, pedido) {
   var p = PropertiesService.getScriptProperties(), nova = false, eu = quem_(p, codigo);
   if (!eu) return JSON.stringify({ ok: false, error: 'link' });
@@ -355,6 +355,7 @@ function visitasMarcar(codigo, pedido) {
     if (lista.some(function (x) { return x.chegada && (x.chegada < q.hora || x.chegada >= ate); })) return { ok: false, error: 'formato' };
     var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, convite: eu.id, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
     p.setProperty('v:' + m.id, JSON.stringify(m));
+    if (LINGUA.test(q.lingua) && q.lingua !== eu.lingua) { eu.lingua = q.lingua; p.setProperty('p:' + eu.id, JSON.stringify(eu)); } // para a app lhe escrever na língua que usou
     guardarAviso_(p, m.estado === 'pedido' ? 'pedido' : 'nova', m);
     nova = true;
     return publica_(m, p);
@@ -431,7 +432,7 @@ function visitas_(m, p) {
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
       marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '' }; }) };
   });
 }
@@ -455,7 +456,7 @@ function guardarSemana_(p, c, m) {
   return null;
 }
 
-/** op: 'criar' {nome}, 'renovar' {id} (o link anterior deixa de servir), 'anular' {id}. As marcações da pessoa ficam. */
+/** op: 'criar' {nome}, 'renovar' {id} (o link anterior deixa de servir), 'lingua' {id, lingua}, 'anular' {id}. As marcações da pessoa ficam. */
 function pessoa_(p, m) {
   if (m.op === 'criar') {
     var nome = nome_(m.nome), l = convidados_(p);
@@ -472,6 +473,7 @@ function pessoa_(p, m) {
   if (!eu) return 'sempessoa';
   if (m.op === 'anular') p.deleteProperty('p:' + eu.id);
   else if (m.op === 'renovar') { eu.codigo = novoTexto_().slice(0, 24); p.setProperty('p:' + eu.id, JSON.stringify(eu)); }
+  else if (m.op === 'lingua' && LINGUA.test(m.lingua)) { eu.lingua = m.lingua; p.setProperty('p:' + eu.id, JSON.stringify(eu)); }
   else return 'formato';
   return null;
 }
@@ -497,10 +499,10 @@ function reservar_(p, c, m) {
 
 function guardarConfig_(p, c, n) {
   if (!n || typeof n !== 'object') return 'formato';
-  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota', 'regras'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
+  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota', 'regras', 'notaEn', 'regrasEn'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
   var certo = Array.isArray(c.janelas) && c.janelas.length > 0 && c.janelas.length <= 6 && semSobrepor_(c.janelas) &&
     c.lugares >= 1 && c.lugares <= 10 && c.lugares % 1 === 0 && typeof c.umaDeCada === 'boolean' && typeof c.aprovar === 'boolean' &&
-    typeof c.nota === 'string' && c.nota.length <= 300 && typeof c.regras === 'string' && c.regras.length <= 1500;
+    [c.nota, c.notaEn].every(function (x) { return typeof x === 'string' && x.length <= 300; }) && [c.regras, c.regrasEn].every(function (x) { return typeof x === 'string' && x.length <= 1500; });
   if (!certo) return 'formato';
   c.janelas = c.janelas.map(function (j) { return { de: j.de, ate: j.ate }; }).sort(function (a, b) { return a.de < b.de ? -1 : 1; });
   p.setProperty('visitas', JSON.stringify(c));
@@ -519,9 +521,11 @@ var PAGINA_VISITAS = `<!doctype html>
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 ui-rounded,-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p{margin:0}
-header{position:relative;overflow:hidden;background:var(--pine);color:#fff;padding:30px 20px 84px}
+header{position:relative;overflow:hidden;background:var(--pine);color:#fff;padding:14px 20px 84px}
 header>div{position:relative;max-width:560px;margin:0 auto}
 header h1{font-size:34px;line-height:1.1;font-weight:750;letter-spacing:-.02em;text-wrap:balance}
+#lingua{display:block;margin:0 0 6px auto;min-height:44px;padding:6px 16px;border:1px solid var(--onpine);border-radius:22px;background:none;color:#fff;font-size:16px}
+#lingua:focus-visible{outline-color:#fff}
 header p{margin-top:8px;color:var(--onpine);font-size:18px}
 header svg{position:absolute;left:0;bottom:-1px;width:100%;height:96px;display:block}
 h2{font-size:21px;line-height:1.25;font-weight:700}
@@ -578,21 +582,28 @@ select{padding-right:42px;background-repeat:no-repeat;background-position:right 
 </style>
 </head>
 <body>
-<header><div><h1 id="titulo">Marcar visita</h1><p id="sub"></p></div>
+<header><div><button type="button" id="lingua" hidden></button><h1 id="titulo">Marcar visita</h1><p id="sub"></p></div>
 <svg viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path d="M0 52C60 22 110 26 170 48S300 78 400 30V96H0z" fill="var(--pine2)"/><path d="M0 88C70 70 130 72 200 82S330 94 400 74V96H0z" fill="var(--bg)"/></svg>
 </header>
 <main id="m"></main>
 <script>
 var D = /*DADOS*/null;
 var M = document.getElementById('m'), codigo = D.codigo, estado = null, dia = null, hora = null, ate = '', chave = null, quem = [{ nome: (D.r && D.r.eu) || '', chegada: '' }];
-var WD = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
-var MO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+var LG = 'pt', tela = null;
+/** Texto na língua escolhida. */
+function L(pt, en) { return LG === 'en' ? en : pt; }
+var NOMES = {
+  pt: { w: ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'],
+    m: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] },
+  en: { w: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    m: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] }
+};
 var ERR = {
-  link: 'Este link já não está ativo. Pede um novo a quem to enviou.',
-  cheio: 'Esse horário acabou de ficar sem lugar. Escolhe outro.',
-  ocupado: 'Há outra pessoa a marcar neste momento. Tenta outra vez.',
-  formato: 'Confirma os nomes, o horário e a hora de chegada.',
-  rede: 'Não foi possível contactar o servidor. Vê se tens internet e tenta outra vez.'
+  link: ['Este link já não está ativo. Pede um novo a quem to enviou.', 'This link is no longer active. Ask the person who sent it to you for a new one.'],
+  cheio: ['Esse horário acabou de ficar sem lugar. Escolhe outro.', 'That time has just been taken. Please choose another one.'],
+  ocupado: ['Há outra pessoa a marcar neste momento. Tenta outra vez.', 'Someone else is booking right now. Please try again.'],
+  formato: ['Confirma os nomes, o horário e a hora de chegada.', 'Check the names, the time slot and the arrival time.'],
+  rede: ['Não foi possível contactar o servidor. Vê se tens internet e tenta outra vez.', 'Could not reach the server. Check your internet connection and try again.']
 };
 function svg(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
 var IC = {
@@ -604,7 +615,7 @@ var IC = {
   espera: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>'),
   nao: svg('<path d="M7 7l10 10M17 7 7 17"/>')
 };
-function erro(c) { return ERR[c] || 'Algo correu mal. Tenta outra vez daqui a pouco.'; }
+function erro(c) { return L.apply(null, ERR[c] || ['Algo correu mal. Tenta outra vez daqui a pouco.', 'Something went wrong. Please try again in a little while.']); }
 function el(t, p) {
   var e = document.createElement(t), i, k;
   for (k in p || {}) if (k.slice(0, 2) === 'on') e[k] = p[k]; else if (p[k] === true) e.setAttribute(k, ''); else if (p[k] !== false && p[k] != null) e.setAttribute(k, p[k]);
@@ -613,15 +624,38 @@ function el(t, p) {
 }
 /** Só para os desenhos fixos de IC, nunca para texto que venha de alguém. */
 function ic(classe, nome) { var e = el('span', { 'class': classe }); e.innerHTML = IC[nome]; return e; }
-function partes(d) { var a = d.split('-').map(Number); return { d: a[2], m: MO[a[1] - 1], w: WD[new Date(Date.UTC(a[0], a[1] - 1, a[2])).getUTCDay()] }; }
-function longa(d) { var x = partes(d); return x.w + ', ' + x.d + ' de ' + x.m; }
+function partes(d) { var a = d.split('-').map(Number); return { d: a[2], m: NOMES[LG].m[a[1] - 1], w: NOMES[LG].w[new Date(Date.UTC(a[0], a[1] - 1, a[2])).getUTCDay()] }; }
+function longa(d) { var x = partes(d); return x.w + ', ' + x.d + L(' de ', ' ') + x.m; }
+function das(a, b) { return L('Das ', 'From ') + a + L(' às ', ' to ') + b; }
 function maiuscula(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
-function pessoas(k) { return k + (k === 1 ? ' pessoa' : ' pessoas'); }
+function pessoas(k) { return k + (k === 1 ? L(' pessoa', ' person') : L(' pessoas', ' people')); }
 function parte(h) { return h < '12' ? 'manha' : h < '19' ? 'tarde' : 'noite'; }
-var PARTE = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+var PARTE = { manha: ['Manhã', 'Morning'], tarde: ['Tarde', 'Afternoon'], noite: ['Noite', 'Evening'] };
+/** Texto escrito por quem recebe as visitas. Sem versão inglesa, fica em português, com a língua certa para os leitores de ecrã. */
+function escrito(classe, chave) {
+  var en = estado[chave + 'En'], pt = estado[chave], ingles = en && (LG === 'en' || !pt), texto = ingles ? en : pt;
+  return texto ? el('div', { 'class': classe, lang: ingles ? 'en' : 'pt-PT' }, texto) : null;
+}
+var trocar = document.getElementById('lingua');
+function lingua(l) {
+  LG = l; document.documentElement.lang = L('pt-PT', 'en');
+  trocar.textContent = L('English', 'Português'); trocar.lang = L('en', 'pt-PT'); trocar.hidden = false;
+}
+trocar.onclick = function () {
+  lingua(L('en', 'pt'));
+  try { localStorage.setItem('lingua', LG); } catch (x) { /* fica só nesta visita à página */ }
+  tela();
+};
+function inicial() {
+  var l = null;
+  try { l = localStorage.getItem('lingua'); } catch (x) { /* sem memória */ }
+  if (l !== 'pt' && l !== 'en') l = D.r.lingua || (/^pt/i.test(navigator.language || 'pt') ? 'pt' : 'en');
+  return l;
+}
 function titulo(a, b) { document.getElementById('titulo').textContent = a; document.getElementById('sub').textContent = b || ''; }
 function chamar(f, a, cb) {
-  var feito = false, fim = function (r) { if (!feito) { feito = true; cb(r); } };
+  var feito = false, fim = function (r) { if (!feito) { feito = true; trocar.disabled = false; cb(r); } };
+  trocar.disabled = true;
   setTimeout(function () { fim({ ok: false, error: 'rede' }); }, 45000);
   var s = google.script.run.withSuccessHandler(function (t) { var r; try { r = JSON.parse(t); } catch (x) { r = { ok: false }; } fim(r); }).withFailureHandler(function () { fim({ ok: false, error: 'rede' }); });
   s[f].apply(s, a);
@@ -631,54 +665,56 @@ function novaChave() { return Array.from(crypto.getRandomValues(new Uint8Array(1
 
 function minhasVisitas(l) {
   if (!l || !l.length) return '';
-  var E = { ok: 'Marcada', pedido: 'À espera de confirmação', cancelada: 'Cancelada' }, I = { ok: 'certo', pedido: 'espera', cancelada: 'nao' };
-  return el.apply(null, ['section', { id: 'minhas' }, el('h2', null, l.length === 1 ? 'A tua visita' : 'As tuas visitas')].concat(l.map(function (x) {
+  var E = { ok: L('Marcada', 'Confirmed'), pedido: L('À espera de confirmação', 'Waiting for confirmation'), cancelada: L('Cancelada', 'Cancelled') }, I = { ok: 'certo', pedido: 'espera', cancelada: 'nao' };
+  return el.apply(null, ['section', { id: 'minhas' }, el('h2', null, l.length === 1 ? L('A tua visita', 'Your visit') : L('As tuas visitas', 'Your visits'))].concat(l.map(function (x) {
     return el('button', { type: 'button', 'class': 'slot', onclick: function () { minha(x, true); } }, ic('ic', I[x.estado]),
-      el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, 'Das ' + x.hora + ' às ' + x.ate), el('span', null, E[x.estado])));
+      el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, das(x.hora, x.ate)), el('span', null, E[x.estado])));
   })));
 }
-function regras(titulo) { return estado && estado.regras ? el('section', { id: 'regras' }, el('h2', null, titulo), el('p', { 'class': 'regras' }, estado.regras)) : ''; }
+function regras() { var r = escrito('regras', 'regras'); return r ? el('section', { id: 'regras' }, el('h2', null, L('Regras de entrada', 'Entry rules')), r) : ''; }
 function entrada(x) {
-  return x.qr ? el('section', { id: 'entrada' }, el('h2', null, 'QR code para entrar'), el('img', { 'class': 'qr', src: x.qr, alt: 'QR code para entrar' }),
-    el('p', { 'class': 'muted' }, 'Mostra-o à entrada. Faz já uma captura de ecrã, para o teres se ficares sem rede. Não o partilhes.')) : '';
+  return x.qr ? el('section', { id: 'entrada' }, el('h2', null, L('QR code para entrar', 'QR code to get in')), el('img', { 'class': 'qr', src: x.qr, alt: L('QR code para entrar', 'QR code to get in') }),
+    el('p', { 'class': 'muted' }, L('Mostra-o à entrada. Faz já uma captura de ecrã, para o teres se ficares sem rede. Não o partilhes.', 'Show it at the entrance. Take a screenshot now, so you have it even without a connection. Please do not share it.'))) : '';
 }
 function voltar() {
-  mostrar(el('section', { role: 'status' }, el('p', null, 'A abrir os horários')));
+  mostrar(el('section', { role: 'status' }, el('p', null, L('A abrir os horários', 'Loading the available times'))));
   chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; hora = null; chave = null; escolher(); scrollTo(0, 0); } else falha(y.error); });
 }
 
+/** aviso: código de ERR, se algo falhou. */
 function escolher(aviso) {
-  var r = estado, tuas = minhasVisitas(r.minhas);
-  if (!r.dias.length) { titulo('Olá, ' + r.eu); return mostrar(tuas, el('section', null, el('h2', null, 'Não há horários livres'), el('p', null, 'Volta a abrir este link mais tarde.'))); }
-  titulo('Olá, ' + r.eu, 'Escolhe quando queres vir.');
+  tela = function () { escolher(aviso); };
+  var r = estado, tuas = minhasVisitas(r.minhas), ola = L('Olá, ', 'Hello, ') + r.eu;
+  if (!r.dias.length) { titulo(ola); return mostrar(tuas, el('section', null, el('h2', null, L('Não há horários livres', 'No times available')), el('p', null, L('Volta a abrir este link mais tarde.', 'Please open this link again later.')))); }
+  titulo(ola, L('Escolhe quando queres vir.', 'Choose when you would like to come.'));
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
   if (!d) { d = r.dias[0]; dia = d.dia; hora = null; }
   var livres = 0;
   d.horas.forEach(function (h) { if (h[0] === hora) { livres = h[2]; ate = h[1]; } });
   if (!livres) hora = null; else if (quem.length > livres) quem = quem.slice(0, livres);
-  var dias = el('div', { 'class': 'days', role: 'group', 'aria-label': 'Dia' });
+  var dias = el('div', { 'class': 'days', role: 'group', 'aria-label': L('Dia', 'Day') });
   r.dias.forEach(function (x) {
     var q = partes(x.dia);
     dias.append(el('button', { type: 'button', 'aria-label': longa(x.dia), 'aria-pressed': String(x.dia === dia), onclick: function () { dia = x.dia; hora = null; escolher(); } },
       el('span', null, q.w.slice(0, 3)), el('b', null, String(q.d)), el('span', null, q.m.slice(0, 3))));
   });
-  var horas = el('div', { 'class': 'slots', role: 'group', 'aria-label': 'Horário' });
+  var horas = el('div', { 'class': 'slots', role: 'group', 'aria-label': L('Horário', 'Time slot') });
   d.horas.forEach(function (h) {
     var figuras = el('div', null), k = parte(h[0]);
     if (h[2] <= 4) for (var i = 0; i < h[2]; i++) figuras.append(ic('', 'pessoa'));
     horas.append(el('button', { type: 'button', 'class': 'slot', 'aria-pressed': String(h[0] === hora), onclick: function () {
       hora = h[0]; quem.forEach(function (x) { x.chegada = ''; }); escolher();
       document.getElementById('dados').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-    } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + ' às ' + h[1]), el('span', null, PARTE[k])),
-      el('div', { 'class': 'p' }, figuras, h[2] === 1 ? '1 lugar' : h[2] + ' lugares')));
+    } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + L(' às ', ' to ') + h[1]), el('span', null, L.apply(null, PARTE[k]))),
+      el('div', { 'class': 'p' }, figuras, h[2] === 1 ? L('1 lugar', '1 place') : h[2] + L(' lugares', ' places'))));
   });
   mostrar(
-    aviso ? el('p', { 'class': 'err', role: 'alert' }, aviso) : '',
-    r.nota ? el('p', { 'class': 'note' }, r.nota) : '',
+    aviso ? el('p', { 'class': 'err', role: 'alert' }, erro(aviso)) : '',
+    escrito('note', 'nota') || '',
     tuas,
-    el('section', null, el('h2', null, 'Dia'), dias),
+    el('section', null, el('h2', null, L('Dia', 'Day')), dias),
     el('section', null, el('h2', null, maiuscula(longa(dia))), horas,
-      el('p', { 'class': 'muted' }, 'Cada horário recebe ' + pessoas(r.lugares) + ' no máximo.' + (r.umaDeCada && r.lugares > 1 ? ' Só entra uma de cada vez, mas podem trocar a meio.' : ''))),
+      el('p', { 'class': 'muted' }, L('Cada horário recebe ' + pessoas(r.lugares) + ' no máximo.', 'Each time slot takes ' + pessoas(r.lugares) + ' at most.') + (r.umaDeCada && r.lugares > 1 ? L(' Só entra uma de cada vez, mas podem trocar a meio.', ' Only one can be in the room at a time, but you can swap halfway.') : ''))),
     hora ? formulario(r, livres) : '');
 }
 /** De 15 em 15 minutos, dentro do horário escolhido. */
@@ -690,15 +726,15 @@ function chegadas() {
 function pessoa(x, i, total) {
   var nome = el('input', { type: 'text', maxlength: 60, autocomplete: i ? 'off' : 'name', id: 'nome' + i });
   nome.value = x.nome; nome.oninput = function () { x.nome = nome.value; nome.removeAttribute('aria-invalid'); };
-  var c = el('select', { id: 'chegada' + i }, el('option', { value: '' }, 'Ainda não sei'));
+  var c = el('select', { id: 'chegada' + i }, el('option', { value: '' }, L('Ainda não sei', 'Not sure yet')));
   chegadas().forEach(function (h) { c.append(el('option', { value: h }, h)); });
   c.value = x.chegada; c.onchange = function () { x.chegada = c.value; };
-  return el('fieldset', null, total > 1 ? el('legend', null, i ? (i + 1) + '.ª pessoa' : 'Tu') : null,
-    el('label', null, i ? 'Nome' : 'O teu nome', nome),
-    el('label', null, el('span', null, 'Hora de chegada ', el('small', null, '(opcional)')), c));
+  return el('fieldset', null, total > 1 ? el('legend', null, i ? L((i + 1) + '.ª pessoa', 'Person ' + (i + 1)) : L('Tu', 'You')) : null,
+    el('label', null, i ? L('Nome', 'Name') : L('O teu nome', 'Your name'), nome),
+    el('label', null, el('span', null, L('Hora de chegada ', 'Arrival time '), el('small', null, L('(opcional)', '(optional)'))), c));
 }
 function formulario(r, livres) {
-  var campos = el('div', { style: 'display:contents' }), escolha = el('div', { 'class': 'two', role: 'group', 'aria-label': 'Quantas pessoas' });
+  var campos = el('div', { style: 'display:contents' }), escolha = el('div', { 'class': 'two', role: 'group', 'aria-label': L('Quantas pessoas', 'How many people') });
   var desenhar = function () {
     escolha.replaceChildren(); campos.replaceChildren();
     for (var k = 1; k <= livres; k++) (function (k) {
@@ -716,47 +752,56 @@ function formulario(r, livres) {
     var falta = quem.findIndex(function (x) { return !x.nome.trim(); });
     if (falta >= 0) {
       var c = document.getElementById('nome' + falta);
-      e.hidden = false; e.textContent = quem.length > 1 ? 'Escreve o nome de cada pessoa.' : 'Escreve o teu nome.'; c.setAttribute('aria-invalid', 'true'); c.focus(); return;
+      e.hidden = false; e.textContent = quem.length > 1 ? L('Escreve o nome de cada pessoa.', 'Enter the name of each person.') : L('Escreve o teu nome.', 'Enter your name.'); c.setAttribute('aria-invalid', 'true'); c.focus(); return;
     }
-    b.textContent = 'A enviar'; e.hidden = true;
+    b.textContent = L('A enviar', 'Sending'); e.hidden = true;
     M.querySelectorAll('button,input,select').forEach(function (x) { x.disabled = true; });
     chave = chave || novaChave();
-    chamar('visitasMarcar', [codigo, { chave: chave, pessoas: quem, dia: dia, hora: hora }], function (x) {
+    chamar('visitasMarcar', [codigo, { chave: chave, pessoas: quem, dia: dia, hora: hora, lingua: LG }], function (x) {
       if (x.ok) return minha(x, true);
       // Sem resposta, a marcação pode ter ficado feita: a mesma chave serve para repetir sem marcar duas vezes.
-      if (x.error === 'rede') { escolher(erro('rede')); return scrollTo(0, 0); }
+      if (x.error === 'rede') { escolher('rede'); return scrollTo(0, 0); }
       chave = null;
-      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
+      chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(x.error || 'interno'); scrollTo(0, 0); } else falha(y.error); });
     });
-  } }, r.aprovar ? 'Pedir visita' : 'Marcar visita');
-  return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos,
-    r.regras ? el('div', { 'class': 'note' }, el('b', null, 'Regras de entrada'), el('div', { 'class': 'regras' }, r.regras)) : '', e, b,
-    el('p', { 'class': 'muted' }, 'Os nomes desta marcação só são vistos por quem vais visitar e são apagados uma semana depois da visita.'));
+  } }, r.aprovar ? L('Pedir visita', 'Request visit') : L('Marcar visita', 'Book visit'));
+  return el('section', { id: 'dados' }, el('h2', null, L('Quem vem?', 'Who is coming?')), livres > 1 ? escolha : '', campos,
+    escrito('regras', 'regras') ? el('div', { 'class': 'note' }, el('b', null, L('Regras de entrada', 'Entry rules')), escrito('regras', 'regras')) : '', e, b,
+    el('p', { 'class': 'muted' }, L('Os nomes desta marcação só são vistos por quem vais visitar e são apagados uma semana depois da visita.', 'Only the person you are visiting sees the names in this booking. They are deleted one week after the visit.')));
 }
 function minha(x, agora) {
-  var T = { ok: ['Visita marcada', 'Está tudo certo. Até lá!', 'ok', 'certo'], pedido: ['Pedido enviado', 'Falta a confirmação de quem vais visitar.', '', 'espera'], cancelada: ['Visita cancelada', 'Quem ias visitar cancelou esta visita.', 'no', 'nao'], desmarcada: ['Visita desmarcada', 'O lugar ficou livre para outra pessoa.', 'no', 'nao'] }[x.estado];
+  tela = function () { minha(x); };
+  var T = {
+    ok: [L('Visita marcada', 'Visit confirmed'), L('Está tudo certo. Até lá!', 'You are all set. See you then!'), 'ok', 'certo'],
+    pedido: [L('Pedido enviado', 'Request sent'), L('Falta a confirmação de quem vais visitar.', 'The person you are visiting still has to confirm it.'), '', 'espera'],
+    cancelada: [L('Visita cancelada', 'Visit cancelled'), L('Quem ias visitar cancelou esta visita.', 'The person you were going to visit cancelled it.'), 'no', 'nao'],
+    desmarcada: [L('Visita desmarcada', 'Booking cancelled'), L('O lugar ficou livre para outra pessoa.', 'Your place is now free for someone else.'), 'no', 'nao']
+  }[x.estado];
   titulo(T[0], T[1]);
   var ativa = x.estado === 'ok' || x.estado === 'pedido', armado = false;
   var e = el('p', { 'class': 'err', role: 'alert', hidden: true });
   var b = el('button', { type: 'button', 'class': 'danger', id: 'desmarcar', onclick: function () {
-    if (!armado) { armado = true; b.textContent = 'Tocar outra vez para desmarcar'; return; }
-    b.disabled = true; b.textContent = 'A desmarcar';
+    if (!armado) { armado = true; b.textContent = L('Tocar outra vez para desmarcar', 'Tap again to cancel'); return; }
+    b.disabled = true; b.textContent = L('A desmarcar', 'Cancelling');
     chamar('visitasDesmarcar', [codigo, x.id], function (y) {
       if (y.ok) return minha(y, true);
-      e.hidden = false; e.textContent = erro(y.error); b.disabled = false; armado = false; b.textContent = 'Desmarcar visita';
+      e.hidden = false; e.textContent = erro(y.error); b.disabled = false; armado = false; b.textContent = L('Desmarcar visita', 'Cancel visit');
     });
-  } }, 'Desmarcar visita');
+  } }, L('Desmarcar visita', 'Cancel visit'));
   var lista = el('ul', { 'class': 'who' });
-  (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, 'chega às ' + q.chegada) : '')); });
+  (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, L('chega às ', 'arrives at ') + q.chegada) : '')); });
   mostrar(
-    el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, 'Das ' + x.hora + ' às ' + x.ate)), lista),
-    entrada(x), ativa ? regras('Regras de entrada') : '',
-    ativa ? el('p', { 'class': 'note' }, (x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.') : '',
-    el('button', { type: 'button', id: 'voltar', onclick: voltar }, 'Ver as minhas visitas e os horários livres'),
+    el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, das(x.hora, x.ate))), lista),
+    entrada(x), ativa ? regras() : '',
+    ativa ? el('p', { 'class': 'note' }, 
+      L((x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.',
+        (x.estado === 'pedido' ? 'To see the answer, open' : 'To check that the visit is still on, open') + ' the link you received again. Do it before you leave home, because this page does not send notifications. The link is yours only: please do not share it.')) : '',
+    el('button', { type: 'button', id: 'voltar', onclick: voltar }, L('Ver as minhas visitas e os horários livres', 'See my visits and available times')),
     ativa ? el('div', null, e, b) : '');
   if (agora) scrollTo(0, 0);
 }
-function falha(c) { titulo('Marcar visita'); mostrar(el('section', null, el('p', null, erro(c)))); }
+function falha(c) { tela = function () { falha(c); }; titulo(L('Marcar visita', 'Book a visit')); mostrar(el('section', null, el('p', null, erro(c)))); }
+lingua(inicial());
 if (!D.r.ok) falha(D.r.error);
 else { estado = D.r; escolher(); }
 </script>

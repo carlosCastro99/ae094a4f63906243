@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '1227fed2', FILES = {
+const VERSION = '2bb9070c', FILES = {
  "css/app.css": "08ff3f837425c2cb1dda91b2272d8cd29e8916efa5c9b12a2c3ac98f388af7be",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
- "drive/Code.gs": "6a357b7b52b4debe9f79921185be646b4f16478e11a3d4598ff057c7d2a72edc",
+ "drive/Code.gs": "2d507ff4155699ae0b039bdc6d28bb36dd6c2f5e26103e094c8b1e54ee512b0e",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
@@ -30,7 +30,7 @@ const VERSION = '1227fed2', FILES = {
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
  "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
- "js/core/visitas.js": "27f351486fb76f43f25eea1ed92ec19d08feb658b524471aec411ff8b24e2827",
+ "js/core/visitas.js": "8c4f9114da3032c6d3fee081c1791de6a152726f53ca43b0496c3303199cca98",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
  "js/extra/common.js": "62d5c0605b8c7bf8921286cfe64d44068cc803671cbf0613e0c648d9cbd78050",
  "js/extra/index.js": "4cf821060443585f4b408ba505cb27b6374e511209bb554e00ce9fdd276e3c2c",
@@ -55,7 +55,7 @@ const VERSION = '1227fed2', FILES = {
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
  "js/views/mais.js": "331f47e7baa3e6fae15081e97fbee4dacf585b5054752df47c9efa53136a8931",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
- "js/views/visitas.js": "31d113809b110096d113d77b0720b30a5037e5dc7480fa09ef09c2924ad4ae25",
+ "js/views/visitas.js": "0325393ca219d9cf12813ca6e9dceabde3610869964b57ab2d2e01b6e35f8385",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",

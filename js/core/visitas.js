@@ -19,6 +19,8 @@ export const active = m => m.estado === 'ok' || m.estado === 'pedido';
 export const byTime = (a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora);
 /** O script já conhece o QR code e as regras de entrada? */
 export const hasEntry = v => !!v.config && v.config.regras !== undefined;
+/** O script já conhece a versão inglesa? */
+export const hasEnglish = v => !!v.config && v.config.regrasEn !== undefined;
 export const linkOf = async guest => `${(await getAuto()).url}?v=${guest.codigo}`;
 
 /** acao: '', 'config', 'semana', 'reservar', 'pessoa', 'qr', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */

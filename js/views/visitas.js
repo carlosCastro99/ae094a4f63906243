@@ -1,5 +1,5 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
-import { getVisits, visits, linkOf, active, byTime, hasEntry, entryCode } from '../core/visitas.js';
+import { getVisits, visits, linkOf, active, byTime, hasEntry, hasEnglish, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
 import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
@@ -61,8 +61,15 @@ export async function render(root, [param] = []) {
     try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
   };
   const tell = async m => {
-    const g = guestOf(m), what = [v.qr ? 'o QR code para entrar' : '', v.config.regras ? 'as regras de entrada' : ''].filter(Boolean).join(' e ');
-    await send(`Olá, ${g.nome}. A tua visita está confirmada: ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${what ? `No teu link tens ${what}` : 'Vê os detalhes no teu link'}: ${await linkOf(g)}`);
+    const g = guestOf(m), url = await linkOf(g), rules = v.config.regras || v.config.regrasEn;
+    if (g.lingua === 'en') {
+      const day = new Date(m.dia + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+      const what = [v.qr ? 'the QR code to get in' : '', rules ? 'the entry rules' : ''].filter(Boolean).join(' and ');
+      await send(`Hello, ${g.nome}. Your visit is confirmed: ${day}, from ${m.hora} to ${m.ate}. ${what ? `Your link has ${what}` : 'See the details in your link'}: ${url}`);
+      return;
+    }
+    const what = [v.qr ? 'o QR code para entrar' : '', rules ? 'as regras de entrada' : ''].filter(Boolean).join(' e ');
+    await send(`Olá, ${g.nome}. A tua visita está confirmada: ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${what ? `No teu link tens ${what}` : 'Vê os detalhes no teu link'}: ${url}`);
   };
   async function approve(m) {
     await act('mudar', { id: m.id, estado: 'ok' });
@@ -122,13 +129,20 @@ export async function render(root, [param] = []) {
 
   // ---- pessoas: um link para cada uma
   const share = async g => {
-    await send(`Olá, ${g.nome}. Marca aqui a tua visita. Este link é só teu: ${await linkOf(g)}`);
+    const url = await linkOf(g);
+    await send(g.lingua === 'en' ? `Hello, ${g.nome}. Book your visit here. This link is yours only: ${url}` : `Olá, ${g.nome}. Marca aqui a tua visita. Este link é só teu: ${url}`);
   };
   function guest(id) {
     const g = v.convidados.find(x => x.id === id);
     if (!g) return;
     const s = sheet({ title: g.nome, content: h('div', { class: 'stack' },
       h('p', null, 'Quem abrir este link vê as visitas desta pessoa e os horários livres.'),
+      hasEnglish(v) ? h('div', { class: 'stack-s' }, h('b', { id: 'vis-glang' }, 'Língua desta pessoa'), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'vis-glang' },
+        [['pt', 'Português'], ['en', 'Inglês']].map(([k, t]) => h('button', { type: 'button', class: 'chip', id: 'vis-glang-' + k, 'aria-pressed': String(k === (g.lingua || 'pt')), onClick: async e => {
+          const all = [...e.currentTarget.parentNode.children];
+          all.forEach(b => { b.disabled = true; });
+          try { await act('pessoa', { op: 'lingua', id, lingua: k }); s.close(); guest(id); } catch (x) { toast(x.message, 'danger'); all.forEach(b => { b.disabled = false; }); }
+        } }, t)))) : null,
       btn('Enviar link', () => share(g), 'btn-primary btn-block', 'vis-gsend'),
       btn('Copiar link', async () => { const ok = await copyText(await linkOf(g)); toast(ok ? 'Link copiado' : 'Não foi possível copiar', ok ? 'ok' : 'danger'); }, 'btn-block', 'vis-gcopy'),
       btn('Trocar por um link novo', async () => {
@@ -265,17 +279,21 @@ export async function render(root, [param] = []) {
     const seats = choose('vis-seats', c.lugares, [1, 2, 3, 4, 5, 6], people);
     const approve = box(c.aprovar), single = box(c.umaDeCada), text = h('textarea', { maxlength: '300', id: 'vis-text', value: c.nota, placeholder: 'Opcional' });
     const rules = h('textarea', { maxlength: '1500', rows: '6', id: 'vis-rules', value: c.regras || '', placeholder: 'Opcional. Uma regra por linha.' });
+    const area = (id, max, value, rows) => h('textarea', { maxlength: String(max), rows, id, value: value || '', placeholder: 'Opcional', lang: 'en' });
+    const rulesEn = area('vis-rules-en', 1500, c.regrasEn, '6'), textEn = area('vis-text-en', 300, c.notaEn, '3'), en = hasEnglish(v);
     approve.id = 'vis-approve'; single.id = 'vis-single';
     conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
       h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats),
       tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
       hasEntry(v) ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada'), rules, h('span', { class: 'hint' }, 'Aparecem antes de marcar e na visita marcada.')) : null,
+      en ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada em inglês'), rulesEn, h('span', { class: 'hint' }, 'Se ficar vazio, quem vê a página em inglês lê as regras em português.')) : null,
       h('label', { class: 'field' }, h('span', null, 'Mensagem na página'), text, h('span', { class: 'hint' }, 'Quem tiver o link lê isto. Não escrevas dados de saúde.')),
+      en ? h('label', { class: 'field' }, h('span', null, 'Mensagem na página em inglês'), textEn) : null,
       btn('Guardar regras', async () => {
         const j = c.janelas.slice().sort((a, b) => a.de < b.de ? -1 : 1);
         if (j.some(x => !x.de || !x.ate || x.de >= x.ate)) { toast('Cada horário precisa de um início e de um fim mais tarde.', 'warn'); return; }
         if (j.some((x, i) => i && x.de < j[i - 1].ate)) { toast('Há horários sobrepostos.', 'warn'); return; }
-        const msg = { janelas: j, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim(), ...(hasEntry(v) ? { regras: rules.value.trim() } : {}) };
+        const msg = { janelas: j, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim(), ...(hasEntry(v) ? { regras: rules.value.trim() } : {}), ...(en ? { regrasEn: rulesEn.value.trim(), notaEn: textEn.value.trim() } : {}) };
         v = await visits('config', { config: msg }); dirty = false; toast('Guardado', 'ok'); draw();
       }, 'btn-primary btn-block', 'vis-save'));
   }
@@ -292,8 +310,8 @@ export async function render(root, [param] = []) {
     note.replaceChildren(...[msg ? h('p', { class: 'note warn' }, msg) : !ready ? h('p', { class: 'note' }, 'A ligar ao teu script do Google') : null,
       ready && !v.push ? h('p', { class: 'note warn' }, 'Para seres avisado de cada pedido, liga as notificações em ', h('a', { href: '#lembretes', style: { color: 'inherit' } }, 'Lembretes'), '.') : null].filter(Boolean));
     note.hidden = !note.childElementCount;
-    const behind = ready && !old && !hasEntry(v); // o script funciona, mas ainda não tem os QR codes nem as regras
-    if (behind) note.append(h('p', { class: 'note warn' }, 'Para juntares o QR code e as regras de entrada, atualiza o script do Google com os passos abaixo. O resto continua a funcionar.')); note.hidden = !note.childElementCount;
+    const behind = ready && !old && !hasEnglish(v); // o script funciona, mas é anterior à versão inglesa ou ao QR code
+    if (behind) note.append(h('p', { class: 'note warn' }, `Para ${hasEntry(v) ? 'teres a página das visitas também em inglês' : 'juntares o QR code e as regras de entrada, e teres a página também em inglês'}, atualiza o script do Google com os passos abaixo. O resto continua a funcionar.`)); note.hidden = !note.childElementCount;
     help.hidden = !old && !behind;
     if (old || behind) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
     show();
