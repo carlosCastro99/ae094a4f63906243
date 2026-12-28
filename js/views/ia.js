@@ -12,10 +12,10 @@ export function setupKey() {
     sheet({
       title: 'Ligar a IA', closeLabel: 'Fechar',
       content: [
-        h('p', null, 'A identificação usa a Groq, com uma conta tua. O plano grátis tem um limite de fotos por dia.'),
+        h('p', null, 'A explicação dos medicamentos usa a Groq, com uma conta tua. O plano grátis tem um limite de pedidos por dia.'),
         h('ol', { class: 'x-steps' },
           h('li', null, 'Abre ', site('https://console.groq.com', 'console.groq.com'), ' e cria conta.'),
-          h('li', null, 'Em ', site('https://console.groq.com/settings/data-controls', 'Data Controls'), ', liga Zero Data Retention, para a Groq não guardar as fotos.'),
+          h('li', null, 'Em ', site('https://console.groq.com/settings/data-controls', 'Data Controls'), ', liga Zero Data Retention, para a Groq não guardar o que recebe.'),
           h('li', null, 'Em ', site('https://console.groq.com/keys', 'API Keys'), ', cria uma chave e copia-a.'),
           h('li', null, 'Cola-a aqui em baixo.')),
         h('label', { class: 'field' }, h('span', null, 'Chave'), key, h('span', { class: 'hint' }, 'Fica só neste iPhone. Não vai para o backup nem para o site.'))],
@@ -43,8 +43,8 @@ export function iaCard() {
   const draw = async () => {
     const on = await hasKey();
     card.replaceChildren(h('h2', null, 'Identificar medicamentos por foto'),
-      h('p', { id: 'ia-state' }, on ? 'Ligado, com a tua chave da Groq.' : 'Desligado. Podes juntar fotos na mesma e escrever tu o nome.'),
-      h('p', { class: 'muted small' }, 'Só é enviada a foto que escolheres, e só depois de tocares em Enviar. O resto dos teus registos nunca sai do telemóvel por aqui.'),
+      h('p', { id: 'ia-state' }, on ? 'Ligado, com a tua chave da Groq.' : 'Desligado. As etiquetas leem-se na mesma, sem dizer para que servem.'),
+      h('p', { class: 'muted small' }, 'As fotos nunca saem do telemóvel por aqui. À Groq só chegam as palavras lidas nas etiquetas, depois de tocares em Ler.'),
       ...(on ? [act('ia-change', 'Trocar a chave', setupKey), act('ia-off', 'Desligar e apagar a chave', async () => {
         if (await confirmSheet({ title: 'Desligar a IA?', text: 'A chave é apagada deste iPhone. Os medicamentos e as fotos ficam.', ok: 'Desligar' })) await removeKey();
       })] : [act('ia-on', 'Ligar a IA', setupKey, 'btn-primary')]));

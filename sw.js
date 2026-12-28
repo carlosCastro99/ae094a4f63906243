@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'ef53b683', FILES = {
+const VERSION = '8d4e28f9', FILES = {
  "css/app.css": "d89dcb7172d37a03639d9866809d4d659eab5ce435fe493acc31f7cbfefa0a21",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "d3497642d85481550543a71e7dde7bfe7a95ec22946c5d4afffaa297a7395300",
@@ -20,8 +20,9 @@ const VERSION = 'ef53b683', FILES = {
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
- "js/core/ia.js": "f2fec54619694a5a58cd7394cdc8343feff7ea2cd2706747b78bdcf4b37dea62",
+ "js/core/ia.js": "c9cde7c21f5023daf6b1c470ea7e4f82ca3ef0750726a06f0b268a9b32274321",
  "js/core/icons.js": "8af40e2dfbee051d1e0da401f1565813701f72a0755493cd19b5a8ed1b62298b",
+ "js/core/ocr.js": "360e45a61c40dda0a283eccb1b5a936ce55234479e4f65247b45b43b16443338",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
@@ -38,7 +39,7 @@ const VERSION = 'ef53b683', FILES = {
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
  "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
- "js/extra/medfoto.js": "491fd13444a485c9fd7658f17dabc6b661edcac1b8f4e55e8401c7063d5320e0",
+ "js/extra/medfoto.js": "3ff5e62cabbc782d4e19342382346f37fc4e4d3f81b24f9e08116e759e21e09b",
  "js/extra/meds.js": "1000923c1b4d66a60f6cad54d8346d48017ad1663e782055e89797e589eb77a4",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
  "js/extra/report.js": "209e4e2956435b5fda611234c5f13ec63ccc875a1d5903b25ddf4d4106c3579d",
@@ -48,7 +49,7 @@ const VERSION = 'ef53b683', FILES = {
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
  "js/views/foto.js": "e3879fa5d1f7e9c5fb7e7a05e5ab25062273a1417fa28e09aeb7891fac6e62b3",
  "js/views/hoje.js": "8a3884d979ea5ef82ed9aac36e9751014596a9f93a32afa7a7b673fe7af3e854",
- "js/views/ia.js": "b1df33cef4dd276e0f45d07dace5f05819f4f46dd9d602350a282b04770b992b",
+ "js/views/ia.js": "4665efdcafea519c2339fc6681f7c47cebf29f6393833e8db16fabb5b24999ae",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
  "js/views/mais.js": "331f47e7baa3e6fae15081e97fbee4dacf585b5054752df47c9efa53136a8931",
@@ -67,7 +68,14 @@ const VERSION = 'ef53b683', FILES = {
  "vendor/font/atkinson-next.woff2": "0a86f2809c02d36f64c82fb06bab8feb83f7148d6debfcc1d173617d8f537c5d",
  "vendor/mp4/LICENSE": "75c54aae7ef6ad652f684f9dd3b71e4dcef86ccebd88cf441ceed7f5eec037c5",
  "vendor/mp4/VERSION.txt": "d9d7bec9b640270b81a88b098b5f21e636f44d370e09424eda7c905698d870b7",
- "vendor/mp4/mp4-muxer.js": "d2c4c782f180c86ed30b1f5d9487a34a0d370bf9b4535285734ea187d38f9bb5"
+ "vendor/mp4/mp4-muxer.js": "d2c4c782f180c86ed30b1f5d9487a34a0d370bf9b4535285734ea187d38f9bb5",
+ "vendor/ocr/LICENSE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+ "vendor/ocr/VERSION.txt": "32db4e34f420cd46fc3fb64a6722dad8e270a42509a4ca7885aa95e98c116f3c",
+ "vendor/ocr/por.traineddata.gz": "dacebc1386ddaaf8389f81094236cca0d690897cde693d48cbdaa881c86e2b4c",
+ "vendor/ocr/tesseract-core-simd-lstm.js": "e48e2f02ddae3716c8dd24bf41cd290d4efa96892d689cdc4013c2545d63f469",
+ "vendor/ocr/tesseract-core-simd-lstm.wasm": "34e8d50cac216427d86bf397d610fdd9f49492539bbcdfbfccc4eda20c810bea",
+ "vendor/ocr/tesseract.esm.min.js": "bc422741067054cecf2e299a66b32f90b13591f1bdbd42a72d627d165240e8d4",
+ "vendor/ocr/worker.min.js": "f113187fae220d9f895d7bd28d2b94d7640261ae91031b0d6005c2773fcb9861"
 };
 /* PRECACHE:END */
 const PREFIX = 'diario-pwa-', CACHE = PREFIX + VERSION; // só se apagam caches com este prefixo: a origem é partilhada

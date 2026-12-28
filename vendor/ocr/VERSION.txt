@@ -1,0 +1,3 @@
+tesseract.esm.min.js, worker.min.js: npm tesseract.js 7.0.0 (Apache-2.0), sem a linha do source map
+tesseract-core-simd-lstm: npm tesseract.js-core 7.0.0 (Apache-2.0)
+por.traineddata.gz: npm @tesseract.js-data/por 1.0.0 (MIT), 4.0.0_best_int
