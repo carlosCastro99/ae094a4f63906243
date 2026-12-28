@@ -1,7 +1,7 @@
-// Fotografias dos medicamentos e identificação por IA. A foto fica no telemóvel; só é enviada com um toque em Enviar.
+// Fotografias dos medicamentos e identificação por IA. A foto fica no telemóvel e é lida nele; à IA só vão as palavras lidas.
 import { all, get, put, del, uuid } from '../core/db.js';
 import { nowTime, resizeImage, zoom } from '../core/util.js';
-import { identify, hasKey } from '../core/ia.js';
+import { identify } from '../core/ia.js';
 import { setupKey } from '../views/ia.js';
 import { h, sheet, toast, today, btn, guard } from './common.js';
 
@@ -46,41 +46,43 @@ export function sameMed(found, meds) {
   }) || null;
 }
 
-/** O que ficou por ler em cada medicamento. */
-const doubts = (m, noUse) => [!m.strength && 'Não li a dosagem.',
-  !m.use && (noUse ? 'Não consegui agora ver para que serve. Tenta mais tarde.' : m.substance ? 'Não tenho a certeza para que serve esta substância.' : 'Não li a substância ativa, por isso não digo para que serve. Fotografa o lado onde ela está escrita.')].filter(Boolean).join(' ');
+/** O que ficou por saber de cada medicamento. */
+const doubts = (m, off) => [!m.strength && 'Não li a dosagem.', m.without > 0 && `Em ${m.without} ${m.without === 1 ? 'etiqueta' : 'etiquetas'} não li a dosagem: confirma se é igual.`,
+  !m.use && !off && 'Não tenho a certeza para que serve.'].filter(Boolean).join(' ');
 /**
- * Mostra a foto e, só com um toque em Enviar, pergunta à IA.
+ * Mostra a foto e, com um toque em Ler, lê as etiquetas. Com a IA ligada, também diz para que servem.
  * buttons(m, close): botões de cada medicamento encontrado. manual: botão para continuar sem IA (ou null).
  */
 export function identifySheet({ blob, buttons, manual, onClose }) {
-  const src = URL.createObjectURL(blob), out = h('div', { class: 'stack', role: 'status' }), ctl = new AbortController();
+  const src = URL.createObjectURL(blob), out = h('div', { class: 'stack', role: 'status' }), ctl = new AbortController(), memo = {};
   let box;
   const ask = async () => {
-    if (!await hasKey() && !await setupKey()) return;
-    const step = h('p', { class: 'muted' });
+    const step = h('p', { class: 'muted' }, 'A preparar a leitura. Deixa a app aberta.');
     out.replaceChildren(step);
     try {
-      const { list, unread, noUse } = await identify(blob, ctl.signal, (t) => { step.textContent = `${t} Ao todo, pode demorar um ou dois minutos.`; });
-      out.replaceChildren(
-        ...list.map((m) => { const d = doubts(m, noUse); return h('section', { class: 'card x-found' },
+      const { list, unread, off } = await identify(blob, ctl.signal, (t) => { step.textContent = `${t} Deixa a app aberta. Pode demorar um minuto.`; }, memo);
+      out.replaceChildren(...[
+        ...list.map((m) => { const d = doubts(m, off); return h('section', { class: 'card x-found' },
           h('h3', null, m.name), h('p', null, h('b', null, 'Na foto: '), m.qty), m.substance && h('p', { class: 'muted' }, `Substância ativa: ${m.substance}`),
           m.use && h('p', null, h('b', null, 'Para que serve: '), m.use),
           d && h('p', { class: 'note warn' }, d),
           h('div', { class: 'stack-s' }, buttons(m, () => box.close()))); }),
-        ...(unread ? [h('p', { class: 'note warn', id: 'ia-unread' }, `${unread === 1 ? 'Há 1 medicamento que não reconheci' : `Há ${unread} medicamentos que não reconheci`}, porque não li o nome com certeza. Fotografa mais de perto o que falta na lista, com o nome direito.`)]
-          : list.length ? [] : [h('p', { class: 'note warn' }, 'Não encontrei nenhum nome legível nesta foto. Comprimidos soltos, sem etiqueta, não dá para identificar.')]),
-        ...(list.length ? [h('p', { class: 'note' }, 'A IA pode enganar-se, também a contar. Compara os nomes e as quantidades com o que tens à frente e tira dúvidas com a tua equipa ou farmacêutico. A dose e os horários são sempre os da prescrição.')] : [again()]));
+        unread > 0 && h('p', { class: 'note warn', id: 'ia-unread' }, `${unread === 1 ? 'Há 1 etiqueta' : `Há ${unread} etiquetas`} com dosagem mas sem nome que eu reconheça. Fotografa mais de perto o que falta na lista.`),
+        !list.length && !unread && h('p', { class: 'note warn' }, 'Não encontrei nenhum nome legível nesta foto. Comprimidos soltos, sem etiqueta, não dá para identificar.'),
+        off && h('p', { class: 'note warn', id: 'ia-off-note' }, `${off === 'sem-chave' ? 'A IA está desligada.' : off} Sem ela só mostro nomes muito bem lidos, e não digo para que servem.`),
+        off === 'sem-chave' && btn('Ligar a IA', async () => { if (await setupKey()) await ask(); }, 'block'),
+        list.length > 0 && h('p', { class: 'note' }, 'Conto as etiquetas com o mesmo nome. Num blister inteiro ou numa caixa, acerta tu a quantidade. A leitura e a IA podem enganar-se: compara com as etiquetas e tira dúvidas com a tua equipa ou farmacêutico. A dose e os horários são sempre os da prescrição.'),
+        (off || !list.length) && again()].filter(Boolean));
     } catch (e) {
       if (ctl.signal.aborted) return;
-      console.warn('ia', e.code || e.name);
-      out.replaceChildren(h('p', { class: 'note warn' }, e.message), again(), ...(e.code === 'chave' || e.code === 'permissao' ? [btn('Trocar a chave', async () => { if (await setupKey()) await ask(); }, 'block')] : []));
+      console.error('leitura', e);
+      out.replaceChildren(h('p', { class: 'note warn' }, 'Não consegui ler a foto neste telemóvel. Tenta outra vez ou escreve tu o nome.'), again());
     }
   };
-  const again = () => btn('Enviar outra vez', ask, 'primary btn-block');
-  out.append(h('p', null, 'Lê melhor de perto, com poucos medicamentos por foto e os nomes todos direitos, sem reflexos.'),
-    h('p', { class: 'note' }, 'Ao tocar em Enviar, esta foto sai do telemóvel para a Groq, nos Estados Unidos. Por norma não a guarda, mas pode fazê-lo até 30 dias para investigar erros ou abusos, se não tiveres ligado Zero Data Retention. Antes de enviar, confirma que não se vê o teu nome nem outra etiqueta pessoal.'),
-    btn('Enviar esta foto à IA', ask, 'primary btn-block'));
+  const again = () => btn('Ler outra vez', ask, 'primary btn-block');
+  out.append(h('p', null, 'As etiquetas podem estar viradas para qualquer lado. Lê melhor de perto e sem reflexos.'),
+    h('p', { class: 'note' }, 'A foto é lida neste telemóvel e não sai dele. Com a IA ligada, as palavras lidas nas etiquetas vão para a Groq, nos Estados Unidos, para saber quais são medicamentos e para que servem. Se houver um nome de pessoa numa etiqueta, tapa-o.'),
+    btn('Ler esta foto', ask, 'primary btn-block'));
   box = sheet({
     title: 'Que medicamento é?', closeLabel: 'Fechar',
     content: h('div', { class: 'stack' }, h('img', { class: 'view-img', src, alt: 'Foto do medicamento', style: { maxHeight: '240px' }, onClick: () => zoom({ src, title: 'Foto' }) }), out,

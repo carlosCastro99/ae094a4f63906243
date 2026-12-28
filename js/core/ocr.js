@@ -1,0 +1,177 @@
+// Leitura das etiquetas de medicamentos no próprio telemóvel (Tesseract, em vendor/ocr). A foto nunca sai daqui e funciona sem rede.
+// As etiquetas aparecem em qualquer direção: a foto é lida rodada em todas as direções, e cada palavra guarda o sítio onde está.
+// É pelo sítio que se conta: o mesmo nome em cinco sítios são cinco etiquetas; o mesmo nome lido duas vezes no mesmo sítio é uma.
+const DIR = new URL('../../vendor/ocr/', import.meta.url).href;
+// 1.ª volta: a foto toda, em todas as direções, só para descobrir onde há texto e para que lado está virado.
+// 2.ª volta: cada sítio, já direito e ampliado, lido de várias maneiras. mode: 'max' é o canal mais claro (tira a cor do papel);
+// com flat, desconta-se o fundo, para plástico colorido, sombras e papel amarrotado.
+const SCAN = { zoom: 1, step: 10, mode: 'gray', flat: true, threshold: '0' };
+const CLOSE = [
+  { mode: 'max', flat: false, threshold: '0', tilt: 0 }, { mode: 'max', flat: true, threshold: '2', tilt: 0 },
+  { mode: 'gray', flat: true, threshold: '0', tilt: 3 }, { mode: 'max', flat: false, threshold: '2', tilt: -3 }
+];
+
+const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Só letras e números, com as trocas habituais do leitor desfeitas. */
+export const key = s => plain(s).replace(/[!|]/g, 'l').replace(/[^a-z0-9+]/g, '');
+/** Trocas habituais do leitor nas unidades: 'mo' por 'mg', 'mi' por 'ml', 't' por '+' entre duas dosagens. */
+const units = s => s.replace(/(\d\s?)m[oq9](?![a-z\d])/gi, '$1mg').replace(/(\d\s?)mi(?![a-z])/g, '$1ml').replace(/(\d\s?mg)t(?=\s?\d)/gi, '$1+');
+const DOSE = /(?<![\d.,])\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z])(?:\s?[+/]\s?\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z]))*/gi;
+const NOT = /^(comp|capsul|soluc|injet|validad|lote|laborat|farmac|hospital|revestid|libertac|gastr|oral|uso|manter|crianc|embalag|medicament|generic|unidad|ampol|saquet|xarop|suspens)/;
+
+/** Linhas lidas -> nomes e dosagens possíveis. line: {words: [{text, conf, x, y, w, h, a}]}; a é o ângulo da leitura, em radianos. */
+export function pieces(lines) {
+  const names = [], doses = [];
+  const box = ws => { // centro e tamanho de várias palavras seguidas, no referencial da própria linha
+    const a = ws[0].a, c = Math.cos(a), s = Math.sin(a), u = ws.map(w => w.x * c - w.y * s), v = ws.map(w => w.x * s + w.y * c);
+    const l = Math.min(...ws.map((w, i) => u[i] - w.w / 2)), r = Math.max(...ws.map((w, i) => u[i] + w.w / 2)), m = v.reduce((x, y) => x + y) / v.length;
+    return { x: (l + r) / 2 * c + m * s, y: -(l + r) / 2 * s + m * c, w: r - l, h: Math.max(...ws.map(w => w.h)), a, conf: Math.min(...ws.map(w => w.conf)) };
+  };
+  for (const { words } of lines) {
+    const add = ws => {
+      const text = ws.map(w => w.text).join('').replace(/[!|]/g, 'l').replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, ''), k = key(text), b = box(ws);
+      if (b.conf >= 15 && /[a-z]{5}/.test(k) && !/\d{2}/.test(k) && !NOT.test(k)) names.push({ ...b, text });
+    };
+    words.forEach(w => add([w]));
+    // "A + B" é um só nome, mesmo que o leitor o tenha partido
+    const glue = (p, q) => /[a-z]{2}/.test(plain(p.text)) && /[a-z]{2}/.test(plain(q.text)) && (/\+$/.test(p.text) || /^\+/.test(q.text) || Math.hypot(q.x - p.x, q.y - p.y) - (p.w + q.w) / 2 < 0.35 * Math.max(p.h, q.h));
+    for (let i = 0; i < words.length; i++) {
+      const ws = [words[i]];
+      while (i + 1 < words.length && glue(words[i], words[i + 1])) ws.push(words[++i]);
+      if (ws.length > 1 && /[a-z]{3}\+[a-z]{3}/.test(key(ws.map(w => w.text).join('')))) add(ws);
+    }
+    let str = ''; const at = [];
+    for (const w of words) { at.push([str.length, w]); str += w.text + ' '; }
+    for (const m of units(str).matchAll(DOSE)) {
+      const ws = at.filter(([p, w]) => p < m.index + m[0].length && p + w.text.length > m.index).map(x => x[1]), b = box(ws);
+      if (b.conf >= 55) doses.push({ ...b, text: m[0].replace(/\s+/g, '').replace(/(\d)(?=[a-zµ%])/gi, '$1 ').replace(/\s?([+/])\s?/g, '$1') });
+    }
+  }
+  return { names, doses };
+}
+/** Diferença de posição vista na direção em que a letra de n se lê: u para a direita, v para baixo. */
+export const seen = (n, o) => { const dx = o.x - n.x, dy = o.y - n.y, c = Math.cos(n.a), s = Math.sin(n.a); return { u: dx * c - dy * s, v: dx * s + dy * c }; };
+
+const near = (n, o, u, v) => { const d = seen(n, o); return Math.abs(d.u) < u && Math.abs(d.v) < v; };
+/** Um nome por sítio, o mais bem lido, com as outras leituras desse sítio em alts, e uma dosagem por sítio. -> {names, doses} */
+export function labels(lines) {
+  const { names, doses } = pieces(lines), good = n => n.conf * Math.min(key(n.text).length, 24) ** 0.75, kept = [], spots = [];
+  for (const n of names.sort((a, b) => good(b) - good(a))) {
+    const same = kept.find(k => near(k, n, k.w * 0.6, k.h * 0.9)), alt = { text: n.text, conf: n.conf, sum: n.conf };
+    if (!same) kept.push({ ...n, alts: [alt] });
+    else { const x = same.alts.find(q => key(q.text) === key(n.text)); if (!x) same.alts.push(alt); else x.sum += n.conf; }
+  }
+  for (const d of doses.sort((a, b) => b.conf * b.text.length - a.conf * a.text.length)) {
+    const same = spots.find(k => near(k, d, Math.max(k.w, d.w) * 0.6, k.h * 0.9));
+    if (same) { same.sum += d.conf; same.votes.set(d.text, (same.votes.get(d.text) || 0) + d.conf * d.text.length); } else spots.push({ ...d, sum: d.conf, votes: new Map([[d.text, d.conf * d.text.length]]) });
+  }
+  return { names: kept.filter(k => k.alts.some(x => x.conf >= 60 || x.sum >= 90)) /* bem lido, ou lido igual várias vezes */, doses: spots.map(({ votes, ...d }) => ({ ...d, text: [...votes].sort((a, b) => b[1] - a[1])[0][0] })) };
+}
+/** Dá a cada nome a dosagem que está junto dele. left: dosagens bem lidas, longe de qualquer nome: são de etiquetas por reconhecer. */
+export function match(names, doses) {
+  const got = names.map(() => ''), dist = names.map(() => Infinity); let left = 0;
+  for (const d of doses) {
+    let best = -1, min = Infinity;
+    names.forEach((n, i) => {
+      const { u, v } = seen(n, d);
+      if (v > -n.h && v < n.h * 3.5 && Math.abs(u) < (n.w + d.w) / 2 + n.h * 2 && Math.abs(Math.sin((d.a - n.a) / 2)) < 0.3 && Math.hypot(u, v) < min) { best = i; min = Math.hypot(u, v); }
+    });
+    if (best < 0) { if (d.conf >= 75 && d.sum >= 150 && !names.some(n => Math.hypot(n.x - d.x, n.y - d.y) < Math.max(n.w, n.h * 5))) left++; } else if (min < dist[best]) { dist[best] = min; got[best] = d.text; }
+  }
+  return { doses: got, left };
+}
+
+const abort = signal => { if (signal?.aborted) throw new DOMException('cancelado', 'AbortError'); };
+const gray = (d, i, mode) => mode === 'max' ? Math.max(d[i], d[i + 1], d[i + 2]) : (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+/** A foto em tons de cinzento, já preparada para uma leitura. */
+function prepare(img, W, H, mode, flat) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, W, H);
+  const im = g.getImageData(0, 0, W, H), d = im.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = gray(d, i, mode);
+  g.putImageData(im, 0, 0);
+  if (flat) {
+    const s = document.createElement('canvas'), k = Math.max(W, H) / 60; s.width = Math.ceil(W / k); s.height = Math.ceil(H / k); // fundo: a foto muito reduzida e outra vez ampliada
+    const q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, s.width, s.height);
+    g.imageSmoothingQuality = 'high'; g.drawImage(s, 0, 0, W, H);
+    const back = g.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 255 - Math.min(255, Math.max(0, back[i] - d[i]) * 4);
+    g.putImageData(im, 0, 0);
+    s.width = s.height = 0;
+  }
+  return c;
+}
+/** Janela da foto preparada, à volta de (x, y), rodada e ampliada, em PGM: o leitor abre-a sem descodificar nada. w e h já são os da janela rodada. */
+function turned(src, { x, y, w, h, zoom, a }, canvas) {
+  const W = canvas.width = Math.ceil(w * zoom), H = canvas.height = Math.ceil(h * zoom), g = canvas.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#dcdcdc'; g.fillRect(0, 0, W, H);
+  g.imageSmoothingQuality = 'high'; g.translate(W / 2, H / 2); g.rotate(a); g.scale(zoom, zoom); g.drawImage(src, -x, -y);
+  const { data } = g.getImageData(0, 0, W, H), head = new TextEncoder().encode(`P5\n${W} ${H}\n255\n`), out = new Uint8Array(head.length + W * H);
+  out.set(head);
+  for (let i = 0, o = head.length; i < data.length; i += 4) out[o++] = data[i];
+  return { bytes: out, W, H };
+}
+
+/** Sítios com texto, a partir da 1.ª volta: centro, altura da letra e ângulo em que se lê melhor. */
+export function spots(lines, max = 40) {
+  const w = lines.flatMap(l => l.words).filter(x => /[a-z]{4}/.test(plain(x.text)) && x.conf > 15 && x.h > 5 && x.w > x.h), out = [];
+  const score = x => Math.max(x.conf, 20) * Math.sqrt(Math.min(key(x.text).length, 16));
+  for (const x of w.sort((a, b) => score(b) - score(a))) {
+    if (out.length < max && !out.some(o => { const d = seen(o, x); return Math.abs(d.u) < o.w * 0.6 && Math.abs(d.v) < o.h * 1.5; })) out.push(x);
+  }
+  return out;
+}
+
+/** Lê a foto toda. -> {names, doses}, cada um com o texto e o sítio. onProgress recebe de 0 a 1. */
+export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
+  const url = URL.createObjectURL(blob), img = new Image(), canvas = document.createElement('canvas'), workers = [], ready = new Map();
+  try {
+    img.src = url; await img.decode();
+    const { default: T } = await import('../../vendor/ocr/tesseract.esm.min.js');
+    const start = async () => {
+      const w = await T.createWorker('por', 1, { workerPath: DIR + 'worker.min.js', workerBlobURL: false, corePath: DIR + 'tesseract-core-simd-lstm.js', langPath: DIR.replace(/\/$/, ''), gzip: true, cacheMethod: 'none' });
+      workers.push(w);
+      await w.setParameters({ tessedit_pageseg_mode: '11', debug_file: '/dev/null' }); // texto solto, sem ordem
+    };
+    await Promise.all([start(), start()]);
+    const fit = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), W = Math.round(img.naturalWidth * fit), H = Math.round(img.naturalHeight * fit);
+    const source = (mode, flat) => { const k = mode + flat; if (!ready.has(k)) ready.set(k, prepare(img, W, H, mode, flat)); return ready.get(k); };
+    /** jobs: {x, y, w, h, zoom, a, mode, flat, threshold} */
+    const run = async (jobs, from, to) => {
+      const lines = [], n = jobs.length; let done = 0;
+      await Promise.all(workers.map(async w => {
+        for (let j; (j = jobs.shift());) {
+          abort(signal);
+          await w.setParameters({ thresholding_method: j.threshold });
+          const { zoom, a } = j, t = turned(source(j.mode, j.flat), j, canvas), c = Math.cos(a), s = Math.sin(a);
+          const { data } = await w.recognize(t.bytes, {}, { blocks: true, text: false });
+          for (const l of (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines)) {
+            lines.push({ words: l.words.map(({ text, confidence, bbox: b }) => {
+              const dx = (b.x0 + b.x1 - t.W) / 2, dy = (b.y0 + b.y1 - t.H) / 2;
+              return { text, conf: confidence, a, w: (b.x1 - b.x0) / zoom, h: (b.y1 - b.y0) / zoom, x: (dx * c + dy * s) / zoom + j.x, y: (-dx * s + dy * c) / zoom + j.y };
+            }) });
+          }
+          onProgress(from + (to - from) * ++done / n);
+        }
+      }));
+      return lines;
+    };
+    const scan = [];
+    for (let d = 0; d < 360; d += SCAN.step) {
+      const a = d * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+      scan.push({ ...SCAN, a, x: W / 2, y: H / 2, w: W * c + H * s, h: W * s + H * c });
+    }
+    const first = await run(scan, 0, 0.6);
+    const close = spots(first).flatMap(o => {
+      const w = Math.max(o.w * 3, o.h * 26), h = o.h * 14, zoom = Math.min(4, Math.max(1, 38 / o.h), 2000 / w);
+      return CLOSE.map(c => ({ ...c, x: o.x, y: o.y, w, h, zoom, a: o.a + c.tilt * Math.PI / 180 }));
+    });
+    const second = await run(close, 0.6, 1);
+    return labels([...first, ...second]);
+  } finally {
+    for (const c of [canvas, ...ready.values()]) c.width = c.height = 0;
+    URL.revokeObjectURL(url);
+    await Promise.allSettled(workers.map(w => w.terminate()));
+  }
+}
