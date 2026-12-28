@@ -110,7 +110,7 @@ async function cycle() {
     if (!c.enabled || !await storedKey()) return;
     if (navigator.onLine === false) return;
     for (let guard = 0; guard < 500; guard++) {
-      if (!await getKey('outbox') && !await pendingBlobs() && await currentFingerprint() === (await getAuto()).lastFp) {
+      if (!await getKey('outbox') && !await pendingBlobs({ readable: true }) && await currentFingerprint() === (await getAuto()).lastFp) {
         if (c.error) await patchAuto({ error: null, errorCode: null });
         break;
       }
