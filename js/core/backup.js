@@ -1,7 +1,7 @@
 // Backup cifrado.
 // Ficheiro: "DIARIOBK" | u32 tamanho do cabeçalho | cabeçalho JSON (em claro, autenticado) | AES-GCM( u32 | JSON | blobs )
 // Cada parte abre sozinha. As fotos já guardadas entram só como metadados (sem imagem) nos backups incrementais.
-import { STORES, all, get, update, mergeAll, markBackedUp, getKey, putKey, delKey, deletedMap, uuid } from './db.js';
+import { STORES, all, get, update, mergeAll, markBackedUp, getKey, putKey, delKey, deletedMap, uuid, readBytes } from './db.js';
 import { makeZip } from './zip.js';
 import { localDate, nowTime, fmtNum } from './util.js';
 
@@ -43,9 +43,12 @@ export async function checkPhrase(phrase) {
 
 const strip = r => { const { blob, ...m } = r; return { ...m, __blob: { t: blob.type, n: blob.size, missing: true } }; };
 
-export async function pendingBlobs() {
+// Fotos que não se conseguiram ler desde que a app abriu. Não travam o backup do resto e continuam por guardar:
+// volta-se a tentar quando a app reabrir, que é quando o iOS costuma voltar a encontrá-las.
+const unread = new Set();
+export async function pendingBlobs({ readable = false } = {}) {
   let n = 0;
-  for (const s of BLOBS) n += (await all(s)).filter(r => !r.backedUp).length;
+  for (const s of BLOBS) n += (await all(s)).filter(r => !r.backedUp && !(readable && unread.has(r.id))).length;
   return n;
 }
 
@@ -64,7 +67,7 @@ export async function planBackup({ full = false, partBytes = PART_BYTES } = {}) 
     if (!BLOBS.includes(s)) { data[s] = list; continue; }
     data[s] = list.map(strip);
     for (const r of list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
-      if (r.backedUp && !full) { anyOld = true; continue; }
+      if (r.backedUp && !full || unread.has(r.id)) { anyOld = true; continue; }
       let p = parts[parts.length - 1];
       if (p.bytes && p.bytes + r.blob.size > partBytes) parts.push(p = { ids: [], bytes: 0 });
       p.ids.push([s, r.id, r.updatedAt]); p.bytes += r.blob.size; count++;
@@ -78,12 +81,17 @@ export async function buildPart(plan, i, fileName) {
   if (!k) throw new Error('falta escolher a frase do backup');
   const part = plan.parts[i], data = i === 0 ? { ...plan.data } : {}, blobs = [];
   let off = 0;
-  for (const [s, id] of part.ids) {
+  for (const [s, id] of [...part.ids]) {
     const r = await get(s, id);
     if (!r) continue; // apagada entretanto
-    const buf = new Uint8Array(await r.blob.arrayBuffer());
+    const bytes = await readBytes(s, id);
+    if (!bytes) { // vai só o registo, sem imagem, e não é marcada como guardada
+      unread.add(id); part.ids = part.ids.filter(x => x[1] !== id);
+      plan.full = false;
+      continue;
+    }
+    const buf = new Uint8Array(bytes);
     part.ids.find(x => x[1] === id)[2] = r.updatedAt; // versão que vai mesmo no ficheiro
-    if (buf.length !== r.blob.size) throw new Error('uma foto não pôde ser lida');
     const { blob, ...meta } = r;
     const rec = { ...meta, backedUp: true, __blob: { o: off, n: buf.length, t: blob.type } };
     data[s] = i === 0 ? data[s].map(x => x.id === id ? rec : x) : [...(data[s] || []), rec];
@@ -230,8 +238,11 @@ export async function exportZip(onProgress) {
   const data = {}, files = [], ext = t => /mp4|aac/.test(t) ? 'm4a' : /webm/.test(t) ? 'webm' : /ogg/.test(t) ? 'ogg' : 'jpg';
   for (const s of STORES) {
     const list = await all(s);
+    const lost = new Set();
+    if (BLOBS.includes(s)) for (const r of list) if (!await readBytes(s, r.id)) lost.add(r.id);
     data[s] = list.map(({ blob, ...r }) => {
       if (!blob) return r;
+      if (lost.has(r.id)) return { ...r, file: null };
       const dir = s === 'photos' ? 'fotos' : 'audio';
       const file = `${dir}/${r.date}_${(r.time || '').replace(':', '')}${r.kind ? '_' + r.kind : ''}_${String(r.id).slice(0, 8)}.${ext(blob.type)}`;
       files.push({ name: file, data: blob });

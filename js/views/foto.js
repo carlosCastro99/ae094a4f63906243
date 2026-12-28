@@ -1,4 +1,4 @@
-import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMainPhoto } from '../core/db.js';
+import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMainPhoto, readBytes } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, fmtDate, isDate, toast, sheet, zoom, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
@@ -229,7 +229,12 @@ async function gallery(root, day = null) {
         list.length > 1 ? h('button', { type: 'button', class: 'star', 'aria-pressed': String(p.id === main.id), 'aria-label': `Usar a foto das ${p.time} como principal`, html: icons.star, onClick: async () => { try { await choose(p); await draw(); } catch (e) { toast(errorText(e), 'danger'); } } }) : null))));
     }) : [h('div', { class: 'card empty' }, day ? 'Ainda não há foto deste dia.' : 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
   }
-  function big(p, isMain, n) {
+  async function big(p, isMain, n) {
+    if (!await readBytes('photos', p.id)) return sheet({ title: 'Esta foto não abriu', content: h('div', { class: 'stack-s' },
+      h('p', null, 'Fecha a app por completo e volta a abri-la. A foto pode voltar a aparecer.'),
+      h('p', null, p.backedUp ? 'Esta foto está num backup. Se continuar sem abrir, vai a Mais, Backup, Restaurar e escolhe os ficheiros desse dia.' : 'Esta foto ainda não está em nenhum backup.'),
+      h('p', { class: 'note warn' }, 'Não a apagues.')) });
+    if (gone) return;
     const u = URL.createObjectURL(p.blob);
     zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
   }

@@ -4,6 +4,7 @@
 //    altera (days, photos, settings), usar update(store, id, fn): leitura + alteração + escrita na mesma transação.
 //  - Foto principal do dia: campo photos.main === true. Usar mainPhoto(listaDoDia) ou mainPhotosByDate(lista)
 //    (só kind 'diaria'); sem nenhuma marcada, vale a mais recente do dia.
+//  - photos e audio: a imagem grava-se uma só vez, com put; os outros campos mudam com update, setMainPhoto e markBackedUp.
 //  - Erros de escrita: a promessa rejeita E é emitido 'db:error' (app.js mostra uma faixa ao utilizador).
 export const STORES = ['settings', 'days', 'measures', 'photos', 'audio', 'events', 'meds', 'doses', 'labs', 'questions'];
 const WITH_DATE = ['measures', 'photos', 'audio', 'events', 'doses', 'labs', 'questions'];
@@ -82,19 +83,54 @@ const emitError = (error, store) => window.dispatchEvent(new CustomEvent('db:err
 
 const reqOut = rq => () => rq.result;
 
+// ---- fotos e áudio: a linha com o Blob grava-se uma vez e não volta a ser escrita.
+// O WebKit guarda cada Blob num ficheiro à parte e, ao regravar a linha, mesmo sem mudar a imagem, pode perdê-lo
+// ("The object can not be found here."). Por isso as alterações (principal, data, backup, olhos) ficam num registo
+// próprio em KEYS, com todos os campos menos o blob, e juntam-se aqui na leitura.
+const isBlobs = s => BLOBS.includes(s);
+const mid = (s, id) => `m:${s}/${id}`;
+const metaRange = s => IDBKeyRange.bound(`m:${s}/`, `m:${s}/\uffff`);
+const join = (row, m) => { const r = revive(row); return r && m ? { ...m.rec, blob: r.blob } : r; };
+const bare = r => { const { blob, __buf, __type, ...rest } = r; return rest; };
+const putMeta = (tx, s, rec) => tx.objectStore(KEYS).put({ id: mid(s, rec.id), rec: bare(rec) });
+/** Lê a linha e as suas alterações dentro de uma transação que inclua KEYS. */
+const readRow = (tx, s, id, fn, fail) => {
+  const g = tx.objectStore(s).get(id), m = tx.objectStore(KEYS).get(mid(s, id)); // pela ordem dos pedidos, m acaba depois
+  m.onsuccess = () => { try { fn(join(g.result, m.result), g.result); } catch (e) { fail(e); } };
+};
+
 export async function get(store, id) {
-  return revive(await run([store], 'readonly', tx => reqOut(tx.objectStore(store).get(id))));
+  if (!isBlobs(store)) return run([store], 'readonly', tx => reqOut(tx.objectStore(store).get(id)));
+  return run([store, KEYS], 'readonly', (tx, fail) => { let out; readRow(tx, store, id, r => { out = r; }, fail); return () => out; });
 }
 export async function all(store) {
-  return (await run([store], 'readonly', tx => reqOut(tx.objectStore(store).getAll()))).map(revive);
+  if (!isBlobs(store)) return run([store], 'readonly', tx => reqOut(tx.objectStore(store).getAll()));
+  return run([store, KEYS], 'readonly', tx => {
+    const g = tx.objectStore(store).getAll(), m = tx.objectStore(KEYS).getAll(metaRange(store));
+    return () => { const by = new Map(m.result.map(x => [x.rec.id, x])); return g.result.map(r => join(r, by.get(r.id))); };
+  });
 }
 export const byDate = (store, date) => byRange(store, date, date);
 export async function byRange(store, from, to) {
-  const r = await run([store], 'readonly', tx => {
+  // Nas fotos, a data pode ter mudado depois de gravada a linha: o índice não chega.
+  if (isBlobs(store)) return (await all(store)).filter(r => r.date >= from && r.date <= to).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  return run([store], 'readonly', tx => {
     const st = tx.objectStore(store), kr = IDBKeyRange.bound(from, to);
     return reqOut(store === 'days' ? st.getAll(kr) : st.index('date').getAll(kr));
   });
-  return r.map(revive);
+}
+
+/** A imagem ou o som ainda se consegue ler? Volta a pedir à base: um Blob lido há mais tempo pode já não servir. */
+export async function readBytes(store, id) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await get(store, id);
+      if (!r || !r.blob) return null;
+      const buf = await r.blob.arrayBuffer();
+      if (buf.byteLength && buf.byteLength === r.blob.size) return buf;
+    } catch (e) { console.warn('leitura de ' + store, e); }
+  }
+  return null;
 }
 
 export async function put(store, obj) {
@@ -109,12 +145,16 @@ export async function put(store, obj) {
 
 async function write(store, rec) {
   const isBlob = rec.blob instanceof Blob;
-  if (!isBlob) return run([store], 'readwrite', tx => { tx.objectStore(store).put(rec); });
+  if (!isBlob) {
+    if (isBlobs(store)) throw new Error('falta a imagem ou o som'); // para mudar só campos existe update()
+    return run([store], 'readwrite', tx => { tx.objectStore(store).put(rec); });
+  }
+  const save = o => run([store, KEYS], 'readwrite', tx => { tx.objectStore(store).put(o); tx.objectStore(KEYS).delete(mid(store, rec.id)); });
   const size = rec.blob.size;
   if (!size) throw new Error('O ficheiro está vazio.');
   let ok = false;
   try {
-    await run([store], 'readwrite', tx => { tx.objectStore(store).put(rec); });
+    await save(rec);
     // Reler o que ficou gravado: é a única prova de que a foto existe mesmo.
     const back = await run([store], 'readonly', tx => reqOut(tx.objectStore(store).get(rec.id)));
     ok = (await revive(back).blob.arrayBuffer()).byteLength === size;
@@ -122,70 +162,44 @@ async function write(store, rec) {
     if (e && e.name === 'QuotaExceededError') throw e;
   }
   if (!ok) {
-    const alt = await toBuf(rec);
-    await run([store], 'readwrite', tx => { tx.objectStore(store).put(alt); });
+    await save(await toBuf(rec));
   }
 }
 
-// O iOS pode recusar gravar outra vez um Blob que veio da própria base ("Error preparing Blob/File data..."), mesmo
-// que só mude outro campo do registo. Nesse caso repete-se tudo com os bytes copiados: primeiro num Blob novo, depois
-// como ArrayBuffer. Cada tentativa é uma transação inteira: se falhar, o que estava gravado fica como estava.
-const copies = async (store, ids) => {
-  const m = new Map();
-  for (const id of ids) {
-    const r = await run([store], 'readonly', tx => reqOut(tx.objectStore(store).get(id)));
-    if (!r || !(r.blob instanceof Blob)) continue;
-    const buf = await r.blob.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength !== r.blob.size) throw new Error('uma foto guardada não pôde ser lida');
-    m.set(id, { buf, type: r.blob.type });
-  }
-  return m;
-};
-async function rewrite(store, ids, fn) {
-  let map = null;
-  for (let level = 0; ; level++) {
-    const fix = r => {
-      const c = map && r.blob && map.get(r.id);
-      if (!c) return r;
-      if (level === 1) return { ...r, blob: new Blob([c.buf], { type: c.type }) };
-      const { blob, ...rest } = r;
-      return { ...rest, __buf: c.buf, __type: c.type };
-    };
-    try { return await run([store], 'readwrite', (tx, fail) => fn(tx, fail, fix)); }
-    catch (e) {
-      if (level === 2 || !BLOBS.includes(store) || (e && e.name === 'QuotaExceededError')) throw e;
-      if (!map) { map = await copies(store, await ids()); if (!map.size) throw e; }
-      console.warn('regravar com os bytes copiados', e);
-    }
-  }
-}
-
-/** Alteração atómica. fn(atual|undefined) devolve o novo registo (ou undefined para não gravar). */
+/**
+ * Alteração atómica. fn(atual|undefined) devolve o novo registo (ou undefined para não gravar).
+ * Em photos e audio só mudam os outros campos: a imagem fica como está.
+ */
 export async function update(store, id, fn, { touch = true } = {}) {
   let rec;
   try {
-    await rewrite(store, () => [id], (tx, fail, fix) => {
+    await run(isBlobs(store) ? [store, KEYS] : [store], 'readwrite', (tx, fail) => {
       rec = undefined;
-      const st = tx.objectStore(store), g = st.get(id);
-      g.onsuccess = () => {
-        try {
-          const next = fn(g.result);
-          if (!next) return;
-          rec = fix({ ...next, id });
-          if (touch || !rec.updatedAt) rec.updatedAt = Date.now();
-          st.put(rec);
-        } catch (e) { fail(e); }
+      const st = tx.objectStore(store);
+      const apply = (cur, save) => {
+        const next = fn(cur);
+        if (!next) return;
+        rec = { ...next, id };
+        if (touch || !rec.updatedAt) rec.updatedAt = Date.now();
+        save(rec);
       };
+      if (isBlobs(store)) return readRow(tx, store, id, cur => apply(cur, x => {
+        if (!cur) throw new Error('esta foto já não existe');
+        putMeta(tx, store, x);
+      }), fail);
+      const g = st.get(id);
+      g.onsuccess = () => { try { apply(g.result, x => st.put(x)); } catch (e) { fail(e); } };
     });
   } catch (e) { emitError(e, store); throw e; }
   if (rec) emit(store, id);
-  return revive(rec);
+  return rec;
 }
 
 export async function del(store, id) {
   try {
     await run([store, KEYS], 'readwrite', tx => {
       tx.objectStore(store).delete(id);
+      if (isBlobs(store)) tx.objectStore(KEYS).delete(mid(store, id));
       // Lembrar o que foi apagado, para um registo errado não reaparecer ao restaurar vários backups seguidos.
       const ks = tx.objectStore(KEYS), g = ks.get('deleted');
       g.onsuccess = () => { const r = g.result || { id: 'deleted', map: {} }; r.map[store + '/' + id] = Date.now(); ks.put(r); };
@@ -200,37 +214,48 @@ export async function mergeAll(data) {
   const names = STORES.filter(s => data[s] && data[s].length);
   const count = { added: 0, updated: 0, kept: 0, missingBlob: 0 };
   if (!names.length) return count;
+  // Fotos que cá estão mas já não abrem: a cópia do backup substitui a imagem, mesmo que o registo daqui seja mais recente.
+  const broken = {};
+  for (const s of names) {
+    broken[s] = new Set();
+    if (isBlobs(s)) for (const r of data[s]) if (r.blob && await get(s, r.id) && !await readBytes(s, r.id)) broken[s].add(r.id);
+  }
   const attempt = async useBuf => {
     Object.keys(count).forEach(k => { count[k] = 0; });
-    const prepared = {}, held = {}; // held: bytes das fotos que já cá estão e que o backup não traz
+    const prepared = {};
     for (const s of names) {
       prepared[s] = [];
-      held[s] = useBuf && BLOBS.includes(s) ? await copies(s, data[s].filter(r => !r.blob).map(r => r.id)) : new Map();
-      for (const r of data[s]) prepared[s].push(useBuf && r.blob ? await toBuf(r) : r);
+      for (const r of data[s]) prepared[s].push(r.blob && (useBuf || broken[s].has(r.id)) ? await toBuf(r) : r);
     }
-    await run(names, 'readwrite', (tx, fail) => {
+    await run([...names, KEYS], 'readwrite', (tx, fail) => {
       for (const s of names) {
         const st = tx.objectStore(s);
+        if (isBlobs(s)) {
+          for (const r of prepared[s]) readRow(tx, s, r.id, cur => {
+            const rHas = r.blob || r.__buf, newer = !cur || (r.updatedAt || 0) > (cur.updatedAt || 0);
+            if (rHas && (!cur || broken[s].has(r.id))) {
+              const { blob, __buf, __type } = r, meta = newer ? r : { ...cur, backedUp: true };
+              st.put({ ...bare(meta), ...(__buf ? { __buf, __type } : { blob }) });
+              tx.objectStore(KEYS).delete(mid(s, r.id));
+              cur ? count.updated++ : count.added++;
+            } else if (!cur) count.missingBlob++;
+            else if (newer) { putMeta(tx, s, r); count.updated++; } // a imagem que cá está mantém-se
+            else count.kept++;
+          }, fail);
+          continue;
+        }
         for (const r of prepared[s]) {
           const g = st.get(r.id);
           g.onsuccess = () => {
             try {
               const cur = g.result;
-              const needsBlob = s === 'photos' || s === 'audio';
-              const rHas = r.blob || r.__buf, cHas = cur && (cur.blob || cur.__buf);
               if (cur && (s === 'days' || s === 'settings')) {
                 const m = mergeFields(cur, r);
                 if (JSON.stringify(m) === JSON.stringify(cur)) { count.kept++; return; }
                 st.put(m); count.updated++; return;
               }
-              if (cur && (cur.updatedAt || 0) >= (r.updatedAt || 0) && (!needsBlob || cHas || !rHas)) { count.kept++; return; }
-              const next = { ...r };
-              if (needsBlob && !rHas) {
-                if (!cHas) { count.missingBlob++; return; }
-                const c = held[s].get(r.id);
-                if (c) { next.__buf = c.buf; next.__type = c.type; } else if (cur.blob) next.blob = cur.blob; else { next.__buf = cur.__buf; next.__type = cur.__type; }
-              }
-              st.put(next);
+              if (cur && (cur.updatedAt || 0) >= (r.updatedAt || 0)) { count.kept++; return; }
+              st.put(r);
               cur ? count.updated++ : count.added++;
             } catch (e) { fail(e); }
           };
@@ -269,27 +294,25 @@ function mergeFields(a, b) {
  * items: ids, ou pares [id, updatedAt]; com par, só marca se o registo não mudou desde que foi copiado.
  */
 export async function markBackedUp(store, items, value = true) {
-  // Aos poucos: se for preciso copiar os bytes, não ficam todas as fotos em memória ao mesmo tempo.
-  for (let i = 0; i < items.length; i += 8) await mark(store, items.slice(i, i + 8), value);
-  emit(store, null);
-}
-const mark = (store, items, value) => rewrite(store, () => items.map(it => Array.isArray(it) ? it[0] : it), (tx, fail, fix) => {
-    const st = tx.objectStore(store);
+  await run([store, KEYS], 'readwrite', (tx, fail) => {
     for (const it of items) {
-      const [id, ver] = Array.isArray(it) ? it : [it, null], g = st.get(id);
-      g.onsuccess = () => { if (g.result && g.result.backedUp !== value && (ver == null || g.result.updatedAt === ver)) st.put(fix({ ...g.result, backedUp: value })); };
+      const [id, ver] = Array.isArray(it) ? it : [it, null];
+      readRow(tx, store, id, cur => { if (cur && cur.backedUp !== value && (ver == null || cur.updatedAt === ver)) putMeta(tx, store, { ...cur, backedUp: value }); }, fail);
     }
   });
+  emit(store, null);
+}
 
 /** Uma só foto principal por dia. */
 export async function setMainPhoto(id, date) {
   try {
-    await rewrite('photos', async () => (await byDate('photos', date)).map(p => p.id), (tx, fail, fix) => {
-      const st = tx.objectStore('photos'), g = st.index('date').getAll(date);
-      g.onsuccess = () => {
-        for (const p of g.result) {
-          const main = p.id === id;
-          if (p.kind === 'diaria' && !!p.main !== main) st.put(fix({ ...p, main, updatedAt: Date.now() }));
+    await run(['photos', KEYS], 'readwrite', tx => {
+      const g = tx.objectStore('photos').getAll(), m = tx.objectStore(KEYS).getAll(metaRange('photos'));
+      m.onsuccess = () => {
+        const by = new Map(m.result.map(x => [x.rec.id, x]));
+        for (const row of g.result) {
+          const p = by.get(row.id)?.rec || row, main = p.id === id;
+          if (p.kind === 'diaria' && p.date === date && !!p.main !== main) putMeta(tx, 'photos', { ...p, main, updatedAt: Date.now() });
         }
       };
     });
