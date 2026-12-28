@@ -53,16 +53,16 @@ export function setupKey() {
     sheet({
       title: 'Ligar a IA', closeLabel: 'Fechar',
       content: [
-        h('p', null, 'A identificação usa a Claude, da Anthropic, com uma conta tua. É paga à parte, por cada foto enviada.'),
+        h('p', null, 'A identificação usa a Groq, com uma conta tua. O plano grátis tem um limite de fotos por dia.'),
         h('ol', { class: 'x-steps' },
-          h('li', null, 'Abre platform.claude.com no Safari e cria conta.'),
-          h('li', null, 'Em Billing, carrega um valor pequeno e deixa o carregamento automático desligado.'),
-          h('li', null, 'Em API keys, cria uma chave e copia-a.'),
+          h('li', null, 'Abre console.groq.com no Safari e cria conta.'),
+          h('li', null, 'Em Settings, Data Controls, liga Zero Data Retention, para a Groq não guardar as fotos.'),
+          h('li', null, 'Em API Keys, cria uma chave e copia-a.'),
           h('li', null, 'Cola-a aqui em baixo.')),
         field('Chave', key, 'Fica só neste iPhone. Não vai para o backup nem para o site.')],
       actions: [{ label: 'Guardar chave', kind: 'primary', onClick: async () => {
         const v = key.value.trim();
-        if (!validKey(v)) { toast('Isto não parece uma chave. Começa por sk-ant-', 'warn'); return false; }
+        if (!validKey(v)) { toast('Isto não parece uma chave. Começa por gsk_', 'warn'); return false; }
         await saveKey(v); ok = true; toast('IA ligada', 'ok');
       } }],
       onClose: () => resolve(ok),
@@ -109,7 +109,7 @@ export function identifySheet({ blob, buttons, manual, onClose }) {
     }
   };
   const again = () => btn('Enviar outra vez', ask, 'primary btn-block');
-  out.append(h('p', { class: 'note' }, 'Ao tocar em Enviar, esta foto sai do telemóvel para a IA Claude, da Anthropic, que a pode guardar até 30 dias. Antes disso, confirma que não se vê o teu nome nem outra etiqueta pessoal.'),
+  out.append(h('p', { class: 'note' }, 'Ao tocar em Enviar, esta foto sai do telemóvel para a Groq, nos Estados Unidos. Por norma não a guarda, mas pode fazê-lo até 30 dias para investigar erros ou abusos, se não tiveres ligado Zero Data Retention. Antes de enviar, confirma que não se vê o teu nome nem outra etiqueta pessoal.'),
     btn('Enviar esta foto à IA', ask, 'primary btn-block'));
   box = sheet({
     title: 'Que medicamento é?', closeLabel: 'Fechar',
