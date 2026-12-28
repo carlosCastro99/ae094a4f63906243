@@ -15,13 +15,15 @@ const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, 
 /** Só letras e números, com as trocas habituais do leitor desfeitas. */
 export const key = s => plain(s).replace(/[!|]/g, 'l').replace(/[^a-z0-9+]/g, '');
 /** Trocas habituais do leitor nas unidades: 'mo' por 'mg', 'mi' por 'ml', 't' por '+' entre duas dosagens. */
-const units = s => s.replace(/(\d\s?)m[oq9](?![a-z\d])/gi, '$1mg').replace(/(\d\s?)mi(?![a-z])/g, '$1ml').replace(/(\d\s?mg)t(?=\s?\d)/gi, '$1+');
-const DOSE = /(?<![\d.,])\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z])(?:\s?[+/]\s?\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z]))*/gi;
+const units = s => s.replace(/(\d\s?)m[oq9](?![a-z\d])/gi, '$1mg').replace(/(\d\s?)mi(?![a-z])/g, '$1ml').replace(/(\d\s?mg)t(?=\s?\d)/gi, '$1+').replace(/(\/\s?\d+\s?)m(?![a-z\d])/g, '$1ml');
+const DOSE = /(?<![\d.,/])\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z])(?:\s?[+/]\s?\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|g|ml|ui|%)(?![a-z]))*/gi;
+/** Dosagem dupla, como "80 mg+16 mg", mesmo com o "mg" e o "+" mal lidos. Só conta se várias leituras derem os mesmos números. */
+const COMBO = /(?<![\d.,])(\d{1,4}(?:[.,]\d+)?)\s?(?:m[gqa9o]{1,2}|n9?g)\s?[t+]{1,2}\s?(\d{1,4}(?:[.,]\d+)?)(?!\d)/gi;
 const NOT = /^(comp|capsul|soluc|injet|validad|lote|laborat|farmac|hospital|revestid|libertac|gastr|oral|uso|manter|crianc|embalag|medicament|generic|unidad|ampol|saquet|xarop|suspens)/;
 
 /** Linhas lidas -> nomes e dosagens possíveis. line: {words: [{text, conf, x, y, w, h, a}]}; a é o ângulo da leitura, em radianos. */
 export function pieces(lines) {
-  const names = [], doses = [];
+  const names = [], doses = [], nums = [], combos = [];
   const box = ws => { // centro e tamanho de várias palavras seguidas, no referencial da própria linha
     const a = ws[0].a, c = Math.cos(a), s = Math.sin(a), u = ws.map(w => w.x * c - w.y * s), v = ws.map(w => w.x * s + w.y * c);
     const l = Math.min(...ws.map((w, i) => u[i] - w.w / 2)), r = Math.max(...ws.map((w, i) => u[i] + w.w / 2)), m = v.reduce((x, y) => x + y) / v.length;
@@ -42,12 +44,15 @@ export function pieces(lines) {
     }
     let str = ''; const at = [];
     for (const w of words) { at.push([str.length, w]); str += w.text + ' '; }
+    const under = m => at.filter(([p, w]) => p < m.index + m[0].length && p + w.text.length > m.index).map(x => x[1]);
+    for (const w of words) { const n = w.text.match(/^\d+(?:[.,]\d+)?/)?.[0]; if (n && w.conf >= 45) nums.push({ ...w, n: n.replace(',', '.') }); }
+    for (const m of str.matchAll(COMBO)) combos.push({ ...box(under(m)), text: `${m[1]} mg+${m[2]} mg` });
     for (const m of units(str).matchAll(DOSE)) {
-      const ws = at.filter(([p, w]) => p < m.index + m[0].length && p + w.text.length > m.index).map(x => x[1]), b = box(ws);
-      if (b.conf >= 55) doses.push({ ...b, text: m[0].replace(/\s+/g, '').replace(/(\d)(?=[a-zµ%])/gi, '$1 ').replace(/\s?([+/])\s?/g, '$1') });
+      const ws = under(m), b = box(ws);
+      if (b.conf >= 40) doses.push({ ...b, first: ws[0], text: m[0].replace(/\s+/g, '').replace(/(\d)(?=[a-zµ%])/gi, '$1 ').replace(/\s?([+/])\s?/g, '$1') });
     }
   }
-  return { names, doses };
+  return { names, doses, nums, combos };
 }
 /** Diferença de posição vista na direção em que a letra de n se lê: u para a direita, v para baixo. */
 export const seen = (n, o) => { const dx = o.x - n.x, dy = o.y - n.y, c = Math.cos(n.a), s = Math.sin(n.a); return { u: dx * c - dy * s, v: dx * s + dy * c }; };
@@ -55,24 +60,38 @@ export const seen = (n, o) => { const dx = o.x - n.x, dy = o.y - n.y, c = Math.c
 const near = (n, o, u, v) => { const d = seen(n, o); return Math.abs(d.u) < u && Math.abs(d.v) < v; };
 /** Um nome por sítio, o mais bem lido, com as outras leituras desse sítio em alts, e uma dosagem por sítio. -> {names, doses} */
 export function labels(lines) {
-  const { names, doses } = pieces(lines), good = n => n.conf * Math.min(key(n.text).length, 24) ** 0.75, kept = [], spots = [];
+  const { names, doses, nums, combos } = pieces(lines), good = n => n.conf * Math.min(key(n.text).length, 24) ** 0.75, kept = [], spots = [];
   for (const n of names.sort((a, b) => good(b) - good(a))) {
     const same = kept.find(k => near(k, n, k.w * 0.6, k.h * 0.9)), alt = { text: n.text, conf: n.conf, sum: n.conf };
     if (!same) kept.push({ ...n, alts: [alt] });
     else { const x = same.alts.find(q => key(q.text) === key(n.text)); if (!x) same.alts.push(alt); else x.sum += n.conf; }
   }
-  for (const d of doses.sort((a, b) => b.conf * b.text.length - a.conf * a.text.length)) {
+  for (const d of doses.sort((a, b) => b.conf * b.text.length ** 2 - a.conf * a.text.length ** 2)) {
     const same = spots.find(k => near(k, d, Math.max(k.w, d.w) * 0.6, k.h * 0.9));
     if (same) { same.sum += d.conf; same.votes.set(d.text, (same.votes.get(d.text) || 0) + d.conf * d.text.length); } else spots.push({ ...d, sum: d.conf, votes: new Map([[d.text, d.conf * d.text.length]]) });
   }
-  return { names: kept.filter(k => k.alts.some(x => x.conf >= 60 || x.sum >= 90)) /* bem lido, ou lido igual várias vezes */, doses: spots.map(({ votes, ...d }) => ({ ...d, text: [...votes].sort((a, b) => b[1] - a[1])[0][0] })) };
+  const pairs = [];
+  for (const c of combos) { const same = pairs.find(k => near(k, c, Math.max(k.w, c.w) * 0.6, k.h)); if (same) same.all.push(c.text); else pairs.push({ ...c, all: [c.text] }); }
+  const sure = pairs.flatMap(({ all, ...p }) => { const [first, second] = tally(all.map(t => [t, 1])); return first[1] >= 3 && first[1] >= 2 * (second?.[1] || 0) ? [{ ...p, text: first[0], conf: 90, sum: 90 * first[1] }] : []; });
+  // O número de cada dosagem é o que mais leituras confirmam. Se estiver renhido, fica por ler: um número errado é pior do que nenhum.
+  const single = spots.flatMap(({ votes, first, ...d }) => {
+    if (sure.some(p => near(p, d, (p.w + d.w) / 2, p.h))) return [];
+    // "10 ml" sozinho é um bocado de "... mg/10 ml"
+    const text = tally([...votes].filter(([t]) => ![...votes.keys()].some(o => o.endsWith('/' + t))))[0][0], said = nums.filter(n => Math.abs(Math.sin((n.a - first.a) / 2)) < 0.15 && near(first, n, Math.max(first.w, n.w) * 0.6, first.h * 0.8)), [top, next] = tally(said.map(n => [n.n, n.conf]));
+    if (!top || top[1] < (d.conf < 55 ? 130 : 85) || top[1] < 2 * (next?.[1] || 0)) return [];
+    return [{ ...d, text: top[0] === text.match(/^[\d.,]+/)[0].replace(',', '.') ? text : text.replace(/^[\d.,]+/, top[0].replace('.', ',')) }];
+  });
+  return { names: kept.filter(k => k.alts.some(x => x.conf >= 60 || x.sum >= 90)) /* bem lido, ou lido igual várias vezes */, doses: [...sure, ...single] };
 }
+/** Soma os votos de cada texto, do mais votado para o menos. */
+const tally = list => { const m = new Map(); for (const [t, n] of list) m.set(t, (m.get(t) || 0) + n); return [...m].sort((a, b) => b[1] - a[1]); };
 /** Dá a cada nome a dosagem que está junto dele. left: dosagens bem lidas, longe de qualquer nome: são de etiquetas por reconhecer. */
 export function match(names, doses) {
   const got = names.map(() => ''), dist = names.map(() => Infinity); let left = 0;
   for (const d of doses) {
     let best = -1, min = Infinity;
     names.forEach((n, i) => {
+      if (/[a-z]{3}\+[a-z]{3}/.test(key(n.name || n.text)) && !d.text.includes('+')) return; // "A + B" com uma só dosagem lida: está incompleta
       const { u, v } = seen(n, d);
       if (v > -n.h && v < n.h * 3.5 && Math.abs(u) < (n.w + d.w) / 2 + n.h * 2 && Math.abs(Math.sin((d.a - n.a) / 2)) < 0.3 && Math.hypot(u, v) < min) { best = i; min = Math.hypot(u, v); }
     });
@@ -171,8 +190,11 @@ export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
     let lines = [...first, ...second], got = labels(lines);
     // 3.ª volta: onde se leu uma dosagem mas o nome ao lado ficou mal lido, lê-se outra vez essa etiqueta, com mais ampliação.
     const weak = got.doses.filter(d => /\d (mg|mcg|µg|g)/i.test(d.text) && !got.names.some(n => n.conf >= 85 && match([n], [d]).doses[0])).slice(0, 8);
+    // E onde se leu bem um nome comprido sem dosagem certa.
+    const bare = got.names.filter((n, i, all) => n.conf >= 60 && key(n.text).length >= 7 && !match(all, got.doses).doses[i] && !weak.some(d => near(n, d, n.w, n.h * 4))).slice(0, 4).map(n => ({ ...n, h: Math.min(n.h, n.w / 5) }));
+    weak.push(...bare);
     if (weak.length) {
-      const again = await run(weak.flatMap(o => [...CLOSE, { mode: 'gray', flat: false, threshold: '0', tilt: 1.5 }].map(c => { const w = o.h * 26; return { ...c, x: o.x, y: o.y, w, h: o.h * 12, zoom: Math.min(5, 52 / o.h, 2000 / w), a: o.a + c.tilt * Math.PI / 180 }; })), 0.93, 1);
+      const again = await run(weak.flatMap(o => [...CLOSE, { mode: 'gray', flat: false, threshold: '0', tilt: 1.5 }].map(c => { const w = Math.max(o.h * 26, o.w * 1.8); return { ...c, x: o.x, y: o.y, w, h: o.h * 12, zoom: Math.min(5, 52 / o.h, 2000 / w), a: o.a + c.tilt * Math.PI / 180 }; })), 0.93, 1);
       lines = [...lines, ...again]; got = labels(lines);
     }
     return { ...got, W, H, reads: { scan: first.length, spots: places.length, again: weak.length } };
