@@ -260,11 +260,27 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 .cal-v small{display:block;font-size:13px;font-weight:500}
 .cal-free{display:block;padding:11px 9px;font-size:14px;color:var(--muted)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.chip-s{flex:none;min-height:44px;padding:4px 14px;font-size:15px}
-.slot-w+.slot-w{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
-.slot-a{padding-left:28px}
-.slot-h{flex:none;width:44px;padding:0;display:grid;place-items:center}
-.slot-h svg{width:24px;height:24px}
+.chev{flex:none;display:grid;color:var(--muted)}
+.chev svg{width:18px;height:18px}
+.sub{display:block}
+.sub.wait{color:var(--warn);font-weight:600}
+.day-r{display:flex;gap:10px;border-top:1px solid var(--line)}
+.day-n{flex:none;width:36px;padding:9px 0 7px;text-align:center;line-height:1.15;font-weight:600}
+.day-n span{display:block;font-size:13px;color:var(--muted)}
+.day-n b{display:inline-grid;place-items:center;min-width:32px;height:32px;border-radius:16px;font-size:18px;font-variant-numeric:tabular-nums}
+.day-r.now .day-n b{background:var(--gorse);color:#10231f}
+.slot-w{display:flex}
+.slot-w+.slot-w,.day-r .slot-b+.slot-b{border-top:1px solid var(--line)}
+.slot-c{flex:none;width:44px;min-height:60px;display:grid;place-items:center}
+.slot-b{display:flex;align-items:center;gap:8px;flex:1;min-width:0;width:100%;min-height:60px;padding:8px 0;border:0;background:none;text-align:left;line-height:1.35;overflow-wrap:anywhere}
+.slot-t{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.slot-w.off b{color:var(--muted);font-weight:600}
+.tag-s{padding:1px 8px;border-radius:8px;background:var(--accent-soft);font-size:14px;font-weight:600}
+.back-t{align-self:flex-start;display:flex;align-items:center;gap:4px;padding:0 10px 0 0}
+.back-t span{display:grid}
+.back-t svg{width:22px;height:22px}
+.save-bar{position:sticky;bottom:calc(var(--sb) + var(--nav-h) + 8px);z-index:2;margin:0 -8px;padding:10px;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 20px rgba(6,14,15,.18)}
+.save-bar p{margin-bottom:6px;text-align:center}
 .cal-free small{display:block;font-size:13px}
 .qr-img{display:block;width:100%;max-width:240px;margin:0 auto;background:#fff;border-radius:14px;padding:12px}
 .visit+.visit{border-top:1px solid var(--line);padding-top:14px}
