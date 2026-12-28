@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '5673ee70', FILES = {
+const VERSION = 'e6b19216', FILES = {
  "css/app.css": "95566531129f103533890a644b76980ef64a92bb4789d51e0766d64e0c2f1d65",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "2c3073d73639476b7cefebe1e022de2f2c0aa018ef542b02704716e4c8c82538",
@@ -20,7 +20,7 @@ const VERSION = '5673ee70', FILES = {
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
- "js/core/ia.js": "7c21c530ffebd11e93b82397434455516b29dd4d1f5191e8c2cdbca26b903a1d",
+ "js/core/ia.js": "3150f94ffcfbc18fb79dc30fd90354cc3a3a1e127fab686fccf439ff5bd48e2a",
  "js/core/icons.js": "cde22e37077fa25a3787e22a7b3c6fdb3358eaf44cca55b9a3d836f1c4036d7f",
  "js/core/ocr.js": "d91785cad694590cc771da0eea36b46a154203ffd5d28f9549c16dcd76da6a22",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
@@ -40,10 +40,10 @@ const VERSION = '5673ee70', FILES = {
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
  "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
- "js/extra/medfoto.js": "15fc293df0ccd1c8aaa4e710cc879076eaa1edaa77b19df4d879f388306c61c1",
- "js/extra/meds.js": "1000923c1b4d66a60f6cad54d8346d48017ad1663e782055e89797e589eb77a4",
+ "js/extra/medfoto.js": "67925ba29f50e304c953d06d03d808fd52455489aefad5df4466e572921dc6b9",
+ "js/extra/meds.js": "cb4e753fc46ca42abef2355231623c046325b76cf645a40b2b9d122817e24955",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
- "js/extra/report.js": "209e4e2956435b5fda611234c5f13ec63ccc875a1d5903b25ddf4d4106c3579d",
+ "js/extra/report.js": "834250c144abe5899febdf054da09c9b345c77e5ed4aa63139fcec80648bd52c",
  "js/extra/timelapse.js": "27c98b3c32d225600419c7557106a015fca213154d6d709534652ecb44a4b736",
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",

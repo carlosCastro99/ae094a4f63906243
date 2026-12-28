@@ -84,8 +84,8 @@ export async function collect(from, to, { notes = false } = {}) {
   add('Tomas SOS', S.length ? table([{ label: 'Dia e hora', w: 1.6 }, { label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Efeito (0 a 10)', w: 1.7, align: 'right' }],
     S.map((d) => [`${dm(d.date)} ${d.time}`, d.medName + (d.note ? `\n${d.note}` : ''), d.dose || '–', d.effect == null ? '–' : String(d.effect)])) : NONE,
   S.length && p('Efeito: 0 = não aliviou nada, 10 = aliviou por completo.'));
-  const list = meds.filter((m) => m.active !== false && m.name).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
-  if (list.length) add('Lista de medicação atual, escrita por mim', table([{ label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Horários', w: 2.5 }], list.map((m) => [m.name, m.dose || '–', m.sos ? 'SOS' : (m.schedule || []).join(', ') || '–'])));
+  const list = meds.filter((m) => m.active !== false && m.name).sort((a, b) => (a.name + (a.strength || '')).localeCompare(b.name + (b.strength || ''), 'pt'));
+  if (list.length) add('Lista de medicação atual, escrita por mim', table([{ label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Horários', w: 2.5 }], list.map((m) => [[m.name, m.strength].filter(Boolean).join(' '), m.dose || '–', m.sos ? 'SOS' : (m.schedule || []).join(', ') || '–'])));
 
   // Análises
   const L = labs.filter((l) => inside(l.date)).sort((a, b) => a.date.localeCompare(b.date));

@@ -38,12 +38,20 @@ export const thumb = (src, name) => h('button', { type: 'button', class: 'x-thum
 
 const plain = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const strength = (s) => (plain(s).replace(/(\d)[.\s](?=\d{3}\b)/g, '$1').replace(/,/g, '.').match(/\d+(\.\d+)?\s*(mg|mcg|µg|g|ml|ui|%)/g) || []).map((x) => x.replace(/\s/g, '')).join('+');
+/** Nome com a dosagem da embalagem, para distinguir medicamentos com o mesmo nome. */
+export const fullName = (m) => [m.name, m.strength].filter(Boolean).join(' ');
+/** "Nome 20 mg" -> {name, strength}, ou null se o nome não acaba numa dosagem. */
+export function splitName(s) {
+  const n = '\\d+(?:[.,\\s]\\d+)*', u = '(?:mg|mcg|µg|g|ml|ui|%)';
+  const r = (s || '').trim().match(new RegExp(`^(.*[^\\d\\s.,/+-])\\s+(${n}\\s*${u}(?:\\s*[/+]\\s*(?:${n}\\s*)?${u})*)$`, 'i'));
+  return r && { name: r[1].trim(), strength: r[2] };
+}
 const brand = (s) => plain(s).split(/\s*\d/)[0].trim();
 /** Medicamento da lista que parece ser o mesmo. Dosagens diferentes nunca são o mesmo. */
 export function sameMed(found, meds) {
-  const a = strength(found.name);
+  const a = strength(fullName(found));
   return meds.find((m) => {
-    const b = strength(m.name);
+    const b = strength(fullName(m));
     return m.name && !(a && b && a !== b) && (brand(m.name) === brand(found.name) || (!!found.substance && [plain(m.substance), brand(m.name)].includes(plain(found.substance))));
   }) || null;
 }
@@ -94,7 +102,7 @@ export function identifySheet({ blob, buttons, manual, onClose }) {
       out.replaceChildren(...[
         list.length > 0 && h('p', { class: 'muted', id: 'ia-marks' }, `Marquei na foto o que encontrei, com o número de cada ficha. Toca na foto para a ver maior.${list.some((m) => m.maybe) ? ' A laranja está o que falta confirmar.' : ''}`),
         ...list.map((m, i) => { const d = doubts(m, off); return h('section', { class: 'card x-found' },
-          h('h3', null, `${i + 1}. ${m.name}`), h('p', null, h('b', null, 'Na foto: '), m.qty), m.substance && h('p', { class: 'muted' }, `Substância ativa: ${m.substance}`),
+          h('h3', null, `${i + 1}. ${m.name}`), m.strength && h('p', null, h('b', null, 'Dosagem na etiqueta: '), m.strength), h('p', null, h('b', null, 'Na foto: '), m.qty), m.substance && h('p', { class: 'muted' }, `Substância ativa: ${m.substance}`),
           m.use && h('p', null, h('b', null, 'Para que serve: '), m.use),
           d && h('p', { class: 'note warn' }, d),
           h('div', { class: 'stack-s' }, buttons(m, () => box.close()))); }),
