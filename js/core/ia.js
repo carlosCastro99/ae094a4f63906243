@@ -108,7 +108,7 @@ export function group(sites, doses) {
   one.forEach((s, i) => { const k = flat(s.name), g = names.get(k) || { ...s, doses: new Map(), without: 0, at: [] }; g.at.push({ x: s.x, y: s.y, w: s.w, h: s.h, a: s.a, dose: m.doses[i] }); if (m.doses[i]) g.doses.set(m.doses[i], (g.doses.get(m.doses[i]) || 0) + 1); else g.without++; names.set(k, g); });
   const list = [];
   for (const g of names.values()) {
-    const add = (dose, n, without) => list.push({ maybe: !!g.maybe, at: g.doses.size === 1 ? g.at : g.at.filter(p => p.dose === dose), name: dose ? `${g.name} ${dose}` : g.name, strength: !!dose, substance: g.substance, use: g.use, qty: `${n} ${n === 1 ? 'unidade' : 'unidades'}`, without });
+    const add = (dose, n, without) => list.push({ maybe: !!g.maybe, at: g.doses.size === 1 ? g.at : g.at.filter(p => p.dose === dose), name: g.name, strength: dose, substance: g.substance, use: g.use, qty: `${n} ${n === 1 ? 'unidade' : 'unidades'}`, without });
     if (g.doses.size === 1) { const [[dose, n]] = g.doses; add(dose, n + g.without, g.without); } // as etiquetas sem dosagem legível juntam-se às iguais, com aviso
     else { for (const [dose, n] of g.doses) add(dose, n, 0); if (g.without) add('', g.without, 0); }
   }
@@ -125,7 +125,7 @@ export async function identify(blob, signal, onStep = () => {}, memo = {}) {
   const log = [`Leitura: ${(memo.ms / 1000).toFixed(1)} s, foto ${W}x${H}, ${reads.scan} linhas, ${reads.spots} sítios, ${reads.again} repetidos`,
     'Nomes lidos (certeza, posição em %):', ...names.map((n, i) => `${i}. ${n.alts.slice(0, 5).map(a => `${a.text} ${Math.round(a.conf)}`).join(' / ')} @${spot(n)}`),
     `Dosagens lidas: ${doses.map(d => `${d.text} ${Math.round(d.conf)} @${spot(d)}`).join('; ') || 'nenhuma'}`];
-  const end = r => ({ ...r, W, H, log: [...log, r.off && `Sem IA: ${r.off}`, 'Mostrado:', ...r.list.map(m => `${m.name}, ${m.qty}${m.maybe ? ', por confirmar' : ''}`), `Etiquetas por reconhecer: ${r.unread}`].filter(Boolean).join('\n') });
+  const end = r => ({ ...r, W, H, log: [...log, r.off && `Sem IA: ${r.off}`, 'Mostrado:', ...r.list.map(m => `${m.name}${m.strength ? ` ${m.strength}` : ''}, ${m.qty}${m.maybe ? ', por confirmar' : ''}`), `Etiquetas por reconhecer: ${r.unread}`].filter(Boolean).join('\n') });
   /** Sem IA só se mostra o que se leu muito bem e tem uma dosagem ao lado. */
   const alone = off => {
     const m = match(names, doses), sure = names.filter((n, i) => m.doses[i] && n.conf >= 80).map(n => ({ ...n, name: n.text, substance: '', use: '' }));
