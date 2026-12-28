@@ -7,7 +7,8 @@
  *   Para isso pede mais duas permissões: ligar a serviços externos (só usa *.push.apple.com) e correr a horas certas.
  * - Visitas: serve uma página onde cada pessoa convidada, com um link só dela, marca visitas. Só mostra os horários
  *   livres e as visitas dessa pessoa, nunca as dos outros nem os backups. O QR code de entrada
- *   só aparece a quem tem uma visita confirmada, e só até ao dia dela.
+ *   só aparece a quem tem uma visita confirmada, e só até ao dia dela. O mood do dia só chega aqui e só aparece se o
+ *   dono ligar essa opção na app.
  * - Não há segredos neste ficheiro. O segredo é criado por setup() e fica nas propriedades do script.
  *
  * Correr setup() uma vez no editor e copiar o segredo que aparece no registo de execução.
@@ -235,7 +236,7 @@ var VISITAS_DIAS = 7, VISITAS_MAX = 200;
 var QR = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/]+={0,2}$/, QR_MAX = 27000, BOCADO = 9000;
 var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{8}$/, PESSOAS_MAX = 60, LINGUA = /^(pt|en)$/;
 var VISITAS = { janelas: [{ de: '11:00', ate: '14:30' }, { de: '16:00', ate: '19:30' }], lugares: 2, umaDeCada: true, aprovar: true,
-  nota: '', regras: '', notaEn: '', regrasEn: '', url: '', fuso: 'Europe/Lisbon' };
+  nota: '', regras: '', notaEn: '', regrasEn: '', url: '', fuso: 'Europe/Lisbon', mood: false };
 
 function doGet(e) {
   var q = (e && e.parameter) || {}, dados;
@@ -309,7 +310,18 @@ function visitasVer(codigo) {
   var dias = horarios_(p, c, marc, eu, agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
   var minhas = marc.filter(function (m) { return m.convite === eu.id && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
     .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(m, p); });
-  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras, notaEn: c.notaEn, regrasEn: c.regrasEn, lingua: eu.lingua || '' });
+  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras, notaEn: c.notaEn, regrasEn: c.regrasEn, lingua: eu.lingua || '', mood: moodDeHoje_(p, c, agora.dia) });
+}
+
+/** Mood do dia: só existe com a opção ligada, e só o último que a app enviou: {dia, nivel}. */
+function mood_(p) { return JSON.parse(p.getProperty('v-mood') || 'null'); }
+function moodDeHoje_(p, c, hoje) { var x = c.mood === true ? mood_(p) : null; return x && x.dia === hoje ? x.nivel : 0; }
+/** nivel: 1 a 5, ou null para retirar. Com a opção desligada não guarda nada. */
+function guardarMood_(p, c, m) {
+  if (!DIA.test(m.dia) || !(m.nivel === null || (m.nivel >= 1 && m.nivel <= 5 && m.nivel % 1 === 0))) return 'formato';
+  if (c.mood !== true || m.nivel === null) p.deleteProperty('v-mood');
+  else p.setProperty('v-mood', JSON.stringify({ dia: m.dia, nivel: m.nivel }));
+  return null;
 }
 
 /** O que a pessoa pode ver da sua própria marcação. O QR code de entrada só sai daqui com a visita confirmada e ainda por acontecer. */
@@ -431,6 +443,7 @@ function visitas_(m, p) {
     if (m.acao === 'visitas-config') erro = guardarConfig_(p, c, m.config);
     else if (m.acao === 'visitas-semana') erro = guardarSemana_(p, c, m);
     else if (m.acao === 'visitas-especial') erro = guardarEspecial_(p, c, m);
+    else if (m.acao === 'visitas-mood') erro = guardarMood_(p, c, m);
     else if (m.acao === 'visitas-horas') erro = mudarHoras_(p, c, m);
     else if (m.acao === 'visitas-reservar') erro = reservar_(p, c, m);
     else if (m.acao === 'visitas-pessoa') erro = pessoa_(p, m);
@@ -453,7 +466,7 @@ function visitas_(m, p) {
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), especiais: especiais_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), especiais: especiais_(p), mood: mood_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
       marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '', sugestao: x.sugestao || null }; }) };
   });
 }
@@ -564,13 +577,14 @@ function reservar_(p, c, m) {
 
 function guardarConfig_(p, c, n) {
   if (!n || typeof n !== 'object') return 'formato';
-  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota', 'regras', 'notaEn', 'regrasEn'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
+  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota', 'regras', 'notaEn', 'regrasEn', 'mood'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
   var certo = Array.isArray(c.janelas) && c.janelas.length > 0 && c.janelas.length <= 6 && semSobrepor_(c.janelas) &&
-    c.lugares >= 1 && c.lugares <= 10 && c.lugares % 1 === 0 && typeof c.umaDeCada === 'boolean' && typeof c.aprovar === 'boolean' &&
+    c.lugares >= 1 && c.lugares <= 10 && c.lugares % 1 === 0 && typeof c.umaDeCada === 'boolean' && typeof c.aprovar === 'boolean' && typeof c.mood === 'boolean' &&
     [c.nota, c.notaEn].every(function (x) { return typeof x === 'string' && x.length <= 300; }) && [c.regras, c.regrasEn].every(function (x) { return typeof x === 'string' && x.length <= 1500; });
   if (!certo) return 'formato';
   c.janelas = c.janelas.map(function (j) { return { de: j.de, ate: j.ate }; }).sort(function (a, b) { return a.de < b.de ? -1 : 1; });
   p.setProperty('visitas', JSON.stringify(c));
+  if (!c.mood) p.deleteProperty('v-mood');
   return null;
 }
 
@@ -644,6 +658,11 @@ select{padding-right:42px;background-repeat:no-repeat;background-position:right 
 .slot .g .dep{font-weight:650;color:var(--accent)}
 .slot[aria-pressed=true] .g .dep{color:inherit}
 #sugestao b{font-size:20px}
+#mood{flex-direction:row;align-items:center;padding:14px 18px}
+#mood b,#mood .muted{display:block}
+#mood b{font-size:21px;line-height:1.25}
+.cara{flex:none;width:52px;height:52px;padding:4px;border-radius:50%;background:var(--gorse);color:#10231f}
+.cara svg{display:block;width:44px;height:44px}
 .regras{white-space:pre-line}
 .qr{display:block;width:100%;max-width:340px;margin:0 auto;background:#fff;border-radius:16px;padding:14px}
 @media (max-width:340px){.slot .p{display:none}}
@@ -683,6 +702,20 @@ var IC = {
   espera: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>'),
   nao: svg('<path d="M7 7l10 10M17 7 7 17"/>')
 };
+var CARAS = [
+  '<path d="M8 17.200a4.600 4.600 0 0 1 8 0"/><path d="M7 8.300l2.400-.9M17 8.300l-2.400-.9"/><path d="M7.700 13.200c-.8 1-.8 1.900 0 1.900s.8-.9 0-1.900z" fill="currentColor" stroke-width=".6"/>',
+  '<path d="M8.500 16.500a4.800 4.800 0 0 1 7 0"/>',
+  '<path d="M8.500 15.500h7"/>',
+  '<path d="M8 14.300a5 5 0 0 0 8 0"/>',
+  '<path d="M7.200 13.500h9.600a4.800 4.800 0 0 1-9.600 0z" fill="currentColor"/>'
+], MOODS = [['Triste', 'Sad'], ['Em baixo', 'Low'], ['Assim-assim', 'So-so'], ['Bem', 'Good'], ['Alegre', 'Happy']];
+/** A cara que o dono marcou hoje, se quis mostrá-la. */
+function moodHoje(n) {
+  if (!CARAS[n - 1]) return '';
+  var c = el('span', { 'class': 'cara' });
+  c.innerHTML = svg('<circle cx="12" cy="12" r="9.800"/><path d="M8.800 10.200v.6M15.200 10.200v.6" stroke-width="2.200"/>' + CARAS[n - 1]);
+  return el('section', { id: 'mood' }, c, el('div', null, el('span', { 'class': 'muted' }, L('Como estou hoje', 'How I am today')), el('b', null, L.apply(null, MOODS[n - 1]))));
+}
 function erro(c) { return L.apply(null, ERR[c] || ['Algo correu mal. Tenta outra vez daqui a pouco.', 'Something went wrong. Please try again in a little while.']); }
 function el(t, p) {
   var e = document.createElement(t), i, k;
@@ -755,7 +788,7 @@ function voltar() {
 function escolher(aviso) {
   tela = function () { escolher(aviso); };
   var r = estado, tuas = minhasVisitas(r.minhas), ola = L('Olá, ', 'Hello, ') + r.eu;
-  if (!r.dias.length) { titulo(ola); return mostrar(tuas, el('section', null, el('h2', null, L('Não há horários livres', 'No times available')), el('p', null, L('Volta a abrir este link mais tarde.', 'Please open this link again later.')))); }
+  if (!r.dias.length) { titulo(ola); return mostrar(moodHoje(r.mood), tuas, el('section', null, el('h2', null, L('Não há horários livres', 'No times available')), el('p', null, L('Volta a abrir este link mais tarde.', 'Please open this link again later.')))); }
   titulo(ola, L('Escolhe quando queres vir.', 'Choose when you would like to come.'));
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
   if (!d) { d = r.dias[0]; dia = d.dia; hora = null; }
@@ -780,6 +813,7 @@ function escolher(aviso) {
   });
   mostrar(
     aviso ? el('p', { 'class': 'err', role: 'alert' }, erro(aviso)) : '',
+    moodHoje(r.mood),
     escrito('note', 'nota') || '',
     tuas,
     el('section', null, el('h2', null, L('Dia', 'Day')), dias),

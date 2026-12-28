@@ -1,5 +1,5 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
-import { getVisits, visits, linkOf, active, byTime, hasEntry, hasEnglish, hasHours, hasSpecial, entryCode } from '../core/visitas.js';
+import { getVisits, visits, linkOf, active, byTime, hasEntry, hasMood, shareMood, hasEnglish, hasHours, hasSpecial, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
 import { h, toast, sheet, confirmSheet, diffDays, today, nowTime, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
@@ -32,7 +32,7 @@ export async function render(root, [param] = []) {
   if (v.config && !v.convidados) v = { id: 'visitas' }; // cópia de uma versão anterior
   let gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null, calWeek = null, detail = null, part = null, tab = ['pedidos', 'marcacoes', 'gestao'].includes(param) ? param : null;
   const note = h('div', { id: 'vis-note', role: 'status' }), tabs = h('div', { class: 'seg', id: 'vis-tabs', role: 'group', 'aria-label': 'Visitas' }), ask = h('section', { class: 'card stack', id: 'vis-ask' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
-    agenda = h('section', { class: 'card stack', id: 'vis-week' }), entry = h('section', { class: 'card stack', id: 'vis-entry' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' }),
+    agenda = h('section', { class: 'card stack', id: 'vis-week' }), entry = h('section', { class: 'card stack', id: 'vis-entry' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), moodCard = h('section', { class: 'card stack', id: 'vis-mood' }), help = h('section', { class: 'card stack-s', id: 'vis-help' }),
     menu = h('div', { class: 'list', id: 'vis-menu' }), back = h('button', { type: 'button', class: 'btn-text back-t', id: 'vis-back', onClick: () => { part = null; show(); scrollTo(0, menuAt); } }, h('span', { html: icons.left }), 'Gestão');
   let menuAt = 0; // onde a Gestão estava, para voltar ao mesmo sítio
   const { url, secret } = await getAuto();
@@ -57,11 +57,12 @@ export async function render(root, [param] = []) {
     ask.hidden = !ready || cur !== 'pedidos'; list.hidden = !ready || cur !== 'marcacoes';
     // A Gestão mostra a semana e um menu; pessoas, QR code e regras abrem cada um no seu ecrã.
     const at = !ready || cur !== 'gestao' ? '' : part || 'semana';
-    for (const [s, k] of [[agenda, 'semana'], [menu, 'semana'], [link, 'pessoas'], [entry, 'entrada'], [conf, 'regras']]) s.hidden = at !== k;
+    for (const [s, k] of [[agenda, 'semana'], [menu, 'semana'], [link, 'pessoas'], [entry, 'entrada'], [conf, 'regras'], [moodCard, 'mood']]) s.hidden = at !== k;
     back.hidden = !at || at === 'semana';
     if (ready) menu.replaceChildren(...[['pessoas', 'Pessoas e links', v.convidados.length ? plural(v.convidados.length, 'pessoa', 'pessoas') : 'Ainda sem pessoas'],
       ...(hasEntry(v) ? [['entrada', 'QR code de entrada', v.qr ? 'Guardado' : 'Por juntar']] : []),
-      ['regras', 'Horário habitual e regras', v.config.janelas.map(j => `${j.de} às ${j.ate}`).join(', ')]].map(([k, t, sub]) =>
+      ['regras', 'Horário habitual e regras', v.config.janelas.map(j => `${j.de} às ${j.ate}`).join(', ')],
+      ['mood', 'Mood do dia', v.config.mood ? 'As visitas veem' : 'As visitas não veem']].map(([k, t, sub]) =>
       h('button', { type: 'button', id: 'vis-go-' + k, onClick: () => { menuAt = scrollY; part = k; show(); scrollTo(0, 0); } }, h('span', { class: 'grow' }, h('b', null, t), h('span', { class: 'small muted sub' }, sub)), chev())));
   };
 
@@ -418,6 +419,27 @@ export async function render(root, [param] = []) {
   }
   conf.addEventListener('input', () => { dirty = true; });
 
+  // ---- mood do dia: desligado até o dono o ligar
+  function drawMoodCard() {
+    if (!hasMood(v)) {
+      moodCard.replaceChildren(h('h2', null, 'Mood do dia'), h('p', null, 'As visitas não veem o teu mood. Para o poderes mostrar, atualiza primeiro o script do Google:'), steps());
+      return;
+    }
+    const on = box(v.config.mood); on.id = 'vis-mood-on';
+    on.addEventListener('change', async () => {
+      const want = on.checked;
+      on.disabled = true;
+      try {
+        v = await visits('config', { config: { mood: want } });
+        if (want) { await shareMood(); v = await getVisits(); }
+        toast(want ? 'As visitas passam a ver o teu mood' : 'As visitas deixam de ver o teu mood', 'ok');
+      } catch (e) { console.warn(e); toast(e.message || String(e), 'danger'); }
+      if (!gone) { drawMoodCard(); show(); }
+    });
+    moodCard.replaceChildren(h('h2', null, 'Mood do dia'), tick(on, 'Mostrar o meu mood às visitas'),
+      h('p', { class: 'small muted' }, 'Quem tiver um link vê a cara que marcaste hoje, e só a de hoje. Desligado, o mood não sai do telemóvel, a não ser no backup cifrado.'));
+  }
+
   const steps = () => h('ol', { class: 'steps' },
     h('li', null, 'No computador, abre script.google.com e o teu script do backup.'),
     h('li', null, 'Substitui o conteúdo de Code.gs pelo novo (em ', h('a', { href: '#backup' }, 'Backup'), ', na configuração do backup automático) e guarda.'),
@@ -435,7 +457,7 @@ export async function render(root, [param] = []) {
     if (old || behind) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
     show();
     if (!ready || old) return;
-    drawList(); drawLink(); drawWeek(); drawEntry(); drawConf();
+    drawList(); drawLink(); drawWeek(); drawEntry(); drawConf(); drawMoodCard();
   }
   const refresh = async () => {
     try { v = await visits(); problem = ''; old = false; }
@@ -445,9 +467,9 @@ export async function render(root, [param] = []) {
   const onState = async () => { v = await getVisits(); if (!gone && !old && v.config) { drawList(); drawWeek(); show(); } }; // chegou algo com o ecrã aberto
 
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Visitas')),
-    h('div', { class: 'stack' }, tabs, back, note, help, ask, list, agenda, menu, link, entry, conf));
+    h('div', { class: 'stack' }, tabs, back, note, help, ask, list, agenda, menu, link, entry, conf, moodCard));
   if (!url || !secret) {
-    for (const s of [tabs, back, ask, list, agenda, menu, link, entry, conf, help]) s.hidden = true;
+    for (const s of [tabs, back, ask, list, agenda, menu, link, entry, conf, moodCard, help]) s.hidden = true;
     note.replaceChildren(h('p', { class: 'note warn' }, 'As marcações usam o teu script do Google. Liga primeiro o backup automático.'), h('a', { class: 'btn btn-block', href: '#backup', style: { marginTop: '14px' } }, 'Abrir o backup'));
     return;
   }

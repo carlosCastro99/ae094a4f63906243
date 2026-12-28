@@ -3,6 +3,7 @@ import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
 import { titles } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
+import { moodLabel } from '../core/mood.js';
 
 export const EVENT_TYPES = [['tratamento', 'Tratamento'], ['exame', 'Exame'], ['transfusao', 'Transfusão'], ['internamento', 'Internamento'], ['alta', 'Alta'], ['outro', 'Outro']];
 const typeLabel = t => (EVENT_TYPES.find(x => x[0] === t) || [, 'Outro'])[1];
@@ -66,6 +67,7 @@ export async function render(root) {
 function summary(d, measures, s) {
   const out = [];
   if (d) {
+    if (d.mood) out.push(`mood ${moodLabel(d.mood).toLowerCase()}`);
     if (d.badDay) out.push('dia mau');
     const sy = d.symptoms || {};
     for (const [k, l] of [['dor', 'dor'], ['nauseas', 'náuseas'], ['cansaco', 'cansaço']]) if (sy[k] != null) out.push(`${l} ${sy[k]}/10`);

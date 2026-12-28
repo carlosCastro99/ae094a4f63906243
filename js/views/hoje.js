@@ -7,7 +7,8 @@ import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
 import { feverAlarm, FEVER_NOTE } from './fever.js';
 import { backupStatus, runBackup } from './backup.js';
-import { getVisits, byTime } from '../core/visitas.js';
+import { getVisits, byTime, shareMood } from '../core/visitas.js';
+import { MOODS, moodLabel, face } from '../core/mood.js';
 
 export const SYMPTOMS = [
   ['dor', 'Dor', 'Sem dor', 'A pior possível'],
@@ -26,7 +27,7 @@ const WHOLE_DAY = 'Ao longo do dia';
 
 const emptyDay = id => ({
   id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, boca: null, transito: null },
-  meals: [], fluidsMl: null, badDay: false, note: ''
+  meals: [], fluidsMl: null, badDay: false, mood: null, note: ''
 });
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
@@ -52,6 +53,21 @@ export async function render(root, [param] = []) {
   const safely = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(errorText(e), 'danger'); } };
   const setSym = (k, v) => change(d => { d.symptoms[k] = v; });
 
+  // ---- mood do dia: um por dia, pode mudar-se a qualquer hora; tocar outra vez no mesmo limpa
+  const moodBox = h('div', { class: 'mood', id: 'mood', role: 'group', 'aria-label': 'Mood do dia' });
+  const moodWord = h('span', { 'aria-live': 'polite' });
+  const moodBtns = MOODS.map((l, i) => h('button', { type: 'button', 'aria-label': l, dataset: { mood: i + 1 }, html: face(i + 1), onClick: safely(async () => {
+    await change(d => { d.mood = d.mood === i + 1 ? null : i + 1; });
+    drawMood();
+    if (isToday) shareMood(); // só sai do telemóvel se a opção das visitas estiver ligada
+  }) }));
+  const drawMood = () => {
+    moodWord.textContent = moodLabel(day.mood) || 'Por marcar';
+    moodBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(day.mood === i + 1)));
+  };
+  moodBox.append(h('div', { class: 'mood-l' }, h('b', null, 'Mood'), moodWord), ...moodBtns);
+  drawMood();
+
   // ---- cabeçalho
   const t = await dayTitles(date, settings);
   const head = [h('header', { class: 'hero' },
@@ -61,7 +77,7 @@ export async function render(root, [param] = []) {
       h('div', { class: 'date' }, (isToday ? 'Hoje, ' : '') + fmtDate(date)),
       h('button', { type: 'button', 'aria-label': 'Dia seguinte', html: icons.right, disabled: isToday, onClick: () => go(addDays(date, 1)) })),
     h('div', { class: 'day-title' }, h('strong', null, t.main), t.sub ? h('span', null, t.sub) : null),
-    trail(date, settings))
+    trail(date, settings), moodBox)
   ];
 
   // ---- foto e backup
