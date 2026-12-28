@@ -1,5 +1,5 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
-import { getVisits, visits, linkOf, active, byTime, hasEntry, hasEnglish, hasHours, entryCode } from '../core/visitas.js';
+import { getVisits, visits, linkOf, active, byTime, hasEntry, hasEnglish, hasHours, hasSpecial, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
 import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
@@ -16,6 +16,8 @@ const clash = (a, b) => a.dia === b.dia && a.de < b.ate && a.ate > b.de;
 const slotKey = x => x.dia + x.de + x.ate;
 /** 'Chegada prevista: Ana às 11:30, Rui às 13:00', ou '' se ninguém a indicou. */
 const arrivals = m => { const l = (m.pessoas || []).filter(p => p.chegada); return l.length ? 'Chegada prevista: ' + (m.n > 1 ? l.map(p => `${p.nome} às ${p.chegada}`).join(', ') : l[0].chegada) : ''; };
+/** Horas sugeridas pelo dono: 'das 16:00 às 17:00', ou só 'às 16:00'. */
+const hint = s => s.ate ? `das ${s.de} às ${s.ate}` : `às ${s.de}`;
 const dayLabel = d => d === today() ? 'Hoje' : d === addDays(today(), 1) ? 'Amanhã' : fmtDate(d);
 
 export async function render(root, [param] = []) {
@@ -65,11 +67,11 @@ export async function render(root, [param] = []) {
     if (g.lingua === 'en') {
       const day = new Date(m.dia + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
       const what = [v.qr ? 'the QR code to get in' : '', rules ? 'the entry rules' : ''].filter(Boolean).join(' and ');
-      await send(`Hello, ${g.nome}. Your visit is confirmed: ${day}, from ${m.hora} to ${m.ate}. ${what ? `Your link has ${what}` : 'See the details in your link'}: ${url}`);
+      await send(`Hello, ${g.nome}. Your visit is confirmed: ${day}, from ${m.hora} to ${m.ate}. ${m.sugestao ? `Please come ${m.sugestao.ate ? `from ${m.sugestao.de} to ${m.sugestao.ate}` : `at ${m.sugestao.de}`}. ` : ''}${what ? `Your link has ${what}` : 'See the details in your link'}: ${url}`);
       return;
     }
     const what = [v.qr ? 'o QR code para entrar' : '', rules ? 'as regras de entrada' : ''].filter(Boolean).join(' e ');
-    await send(`Olá, ${g.nome}. A tua visita está confirmada: ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${what ? `No teu link tens ${what}` : 'Vê os detalhes no teu link'}: ${url}`);
+    await send(`Olá, ${g.nome}. A tua visita está confirmada: ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${m.sugestao ? `Vem ${hint(m.sugestao)}. ` : ''}${what ? `No teu link tens ${what}` : 'Vê os detalhes no teu link'}: ${url}`);
   };
   /** As horas mudaram: uma mensagem para cada pessoa, na língua dela. */
   const tellChange = async m => {
@@ -79,26 +81,46 @@ export async function render(root, [param] = []) {
       await send(`Hello, ${g.nome}. The time of your visit on ${day} has changed: it is now from ${m.hora} to ${m.ate}.${wait ? ' Your request is still waiting for confirmation.' : ''} See it in your link: ${url}`);
     } else await send(`Olá, ${g.nome}. A hora da tua visita de ${fmtDate(m.dia)} mudou: passa a ser das ${m.hora} às ${m.ate}.${wait ? ' O teu pedido ainda está por confirmar.' : ''} Vê no teu link: ${url}`);
   };
+  const offer = (id, title, text) => {
+    const n = v.marcacoes.find(x => x.id === id);
+    if (!n || !guestOf(n)) { toast(title, 'ok'); return; }
+    sheet({ title, closeLabel: 'Agora não', content: h('p', null, `${guestOf(n).nome} ${text}`), actions: [{ label: 'Enviar confirmação', kind: 'primary', onClick: () => tell(n) }] });
+  };
+  /** Aprova, ou muda a hora sugerida de uma visita já aprovada. A sugestão é opcional. */
   async function approve(m) {
-    await act('mudar', { id: m.id, estado: 'ok' });
-    const n = v.marcacoes.find(x => x.id === m.id);
-    if (!n || !guestOf(n)) toast('Visita aprovada', 'ok');
-    else sheet({ title: 'Visita aprovada', closeLabel: 'Agora não', content: h('p', null, `${guestOf(n).nome} só vê a confirmação no link. Envia-lhe uma mensagem a avisar.`),
-      actions: [{ label: 'Enviar confirmação', kind: 'primary', onClick: () => tell(n) }] });
+    const first = m.estado === 'pedido', done = () => offer(m.id, first ? 'Visita aprovada' : 'Hora sugerida guardada', first ? 'só vê a confirmação no link. Envia-lhe uma mensagem a avisar.' : 'só vê a mudança no link. Envia-lhe uma mensagem a avisar.');
+    if (!hasSpecial(v)) { await act('mudar', { id: m.id, estado: 'ok' }); done(); return; }
+    const time = (id, value) => h('input', { type: 'time', class: 'input', id, value: value || '' }), from = time('vis-sde', m.sugestao?.de), to = time('vis-sate', m.sugestao?.ate), same = others(m);
+    sheet({ title: first ? 'Aprovar visita' : 'Hora sugerida', content: h('div', { class: 'stack' },
+      h('p', null, `${m.nome} (${people(m.n)}), ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}.`),
+      arrivals(m) ? h('p', { class: 'small' }, arrivals(m)) : null,
+      same.length ? h('div', { class: 'note', id: 'vis-same' }, 'No mesmo horário:', same.map(x => h('div', null, h('b', null, x.nome), ` (${people(x.n)})`, x.sugestao ? `, ${hint(x.sugestao)}` : ', sem hora sugerida', x.estado === 'pedido' ? ', por aprovar' : ''))) : null,
+      h('div', { class: 'stack-s' }, h('b', null, 'A que horas deve vir (opcional)'), h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Das'), from), h('label', { class: 'field' }, h('span', null, 'Às'), to)),
+        h('p', { class: 'small muted' }, 'Aparece no link e na mensagem de confirmação. Podes indicar só o início.'),
+        h('button', { type: 'button', class: 'btn-text', id: 'vis-sclear', onClick: () => { from.value = to.value = ''; } }, 'Limpar horas'))),
+    actions: [{ label: first ? 'Aprovar' : 'Guardar', kind: 'primary', onClick: async () => {
+      const de = from.value, ate = to.value;
+      if (ate && !de) { toast('Falta a hora de início.', 'warn'); return false; }
+      if (de && (de < m.hora || de >= m.ate || (ate && (ate <= de || ate > m.ate)))) { toast(`As horas têm de estar entre as ${m.hora} e as ${m.ate}, com o fim depois do início.`, 'warn'); return false; }
+      try { await act('mudar', { id: m.id, estado: 'ok', sugestao: de ? { de, ate } : null }); } catch (e) { toast(e.message, 'danger'); return false; }
+      done();
+    } }] });
   }
   // Só se diz de quem é o link quando a marcação está em nome de outra pessoa.
   const via = m => { const g = v.convidados.find(x => x.id === m.convite); return g && !m.nome.toLowerCase().includes(g.nome.toLowerCase()) ? g.nome : ''; };
-  /** Outras marcações no mesmo horário: feitas antes de cada horário ser de uma só, ou reservadas por ti. */
+  /** Outras marcações no mesmo horário: em horários especiais, reservadas por ti, ou feitas antes de cada horário ser de uma só. */
   const others = m => active(m) && m.dia >= today() ? v.marcacoes.filter(x => x.id !== m.id && active(x) && clash({ dia: m.dia, de: m.hora, ate: m.ate }, { dia: x.dia, de: x.hora, ate: x.ate })) : [];
   const card = m => h('div', { class: 'stack-s visit', dataset: { visita: m.id } },
     h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
     arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
     via(m) ? h('div', { class: 'small muted' }, `Pelo link de ${via(m)}`) : null,
-    others(m).length ? h('div', { class: 'note warn small' }, `No mesmo horário: ${others(m).map(x => x.nome + (x.estado === 'pedido' ? ' (por aprovar)' : '')).join('; ')}`) : null,
+    m.sugestao ? h('div', { class: 'small' }, `Hora sugerida: ${hint(m.sugestao)}`) : null,
+    others(m).length ? h('div', { class: 'note small' + ((v.especiais || []).some(x => clash(x, { dia: m.dia, de: m.hora, ate: m.ate })) ? '' : ' warn') }, `No mesmo horário: ${others(m).map(x => x.nome + (x.sugestao ? `, ${hint(x.sugestao)}` : '') + (x.estado === 'pedido' ? ' (por aprovar)' : '')).join('; ')}`) : null,
     m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
     m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => approve(m), 'btn-primary'), btn('Recusar', () => remove(m)))
       : null,
     m.estado === 'ok' && m.dia >= today() && guestOf(m) ? btn('Enviar confirmação', () => tell(m), 'btn-block') : null,
+    m.estado === 'ok' && m.dia >= today() && hasSpecial(v) ? btn(m.sugestao ? 'Mudar hora sugerida' : 'Sugerir hora', () => approve(m), 'btn-block') : null,
     m.estado === 'pedido' && m.dia >= today() ? null : btn('Eliminar marcação', () => remove(m), 'btn-block'));
   // ---- calendário: uma linha por dia, uma coluna por horário habitual
   let chosenView = null;
@@ -116,7 +138,7 @@ export async function render(root, [param] = []) {
       return h('td', null, here.length ? here.map(m => h('button', { type: 'button', class: 'cal-v' + (m.estado === 'pedido' ? ' wait' : ''), dataset: { visita: m.id },
         'aria-label': `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}${m.estado === 'pedido' ? ', por aprovar' : ''}`,
         onClick: () => { detail = sheet({ title: m.estado === 'pedido' ? 'Pedido de visita' : 'Visita', content: card(m), onClose: () => { detail = null; } }); } },
-      one || cols[i].de !== m.hora || cols[i].ate !== m.ate ? h('small', null, `${m.hora} às ${m.ate}`) : null, m.nome, m.n > 1 && !(m.pessoas || []).length ? ` (${m.n})` : '')) : free ? h('span', { class: 'cal-free' }, one || free.de !== cols[i].de || free.ate !== cols[i].ate ? h('small', null, `${free.de} às ${free.ate}`) : null, 'Livre') : '');
+      m.sugestao ? h('small', null, m.sugestao.ate ? `${m.sugestao.de} às ${m.sugestao.ate}` : `às ${m.sugestao.de}`) : one || cols[i].de !== m.hora || cols[i].ate !== m.ate ? h('small', null, `${m.hora} às ${m.ate}`) : null, m.nome, m.n > 1 && !(m.pessoas || []).length ? ` (${m.n})` : '')) : free ? h('span', { class: 'cal-free' }, one || free.de !== cols[i].de || free.ate !== cols[i].ate ? h('small', null, `${free.de} às ${free.ate}`) : null, 'Livre') : '');
     };
     return [h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana anterior', disabled: calWeek <= first, html: icons.left, id: 'cal-prev', onClick: () => go(-1) }),
       h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', null, n === 0 ? 'Esta semana' : n === 1 ? 'Próxima semana' : n === -1 ? 'Semana passada' : `Daqui a ${n} semanas`), h('div', { class: 'small muted' }, `${fmtDate(calWeek, 'short').slice(0, 5)} a ${fmtDate(addDays(calWeek, 6), 'short').slice(0, 5)}`)),
@@ -232,7 +254,7 @@ export async function render(root, [param] = []) {
     };
     sheet({ title: 'Mudar horas', content: h('div', { class: 'stack' }, h('p', null, `Só em ${fmtDate(x.dia)}. O horário habitual e os outros dias ficam iguais.`),
       h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Início'), from), h('label', { class: 'field' }, h('span', null, 'Fim'), to)),
-      who.length ? h('p', { class: 'note warn', id: 'vis-hwarn' }, `Já há ${plural(who.length, 'marcação', 'marcações')} neste horário: ${who.map(m => m.nome).join('; ')}. ${who.length > 1 ? 'Passam' : 'Passa'} para as horas novas. As horas de chegada que ficarem de fora são apagadas.`) : null),
+      who.length ? h('p', { class: 'note warn', id: 'vis-hwarn' }, `Já há ${plural(who.length, 'marcação', 'marcações')} neste horário: ${who.map(m => m.nome).join('; ')}. ${who.length > 1 ? 'Passam' : 'Passa'} para as horas novas. As horas de chegada e as sugeridas que ficarem de fora são apagadas.`) : null),
       actions: [{ label: 'Guardar só neste dia', kind: 'primary', onClick: () => save({ de: from.value, ate: to.value }) },
         ...(own ? [{ label: `Repor ${own.base.de} às ${own.base.ate}`, onClick: () => save(own.base) }] : [])] });
   }
@@ -246,15 +268,22 @@ export async function render(root, [param] = []) {
     };
     const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => d >= now);
     const set = l => { draft = l; drawWeek(); };
+    const special = x => {
+      const on = v.especiais.some(y => slotKey(y) === slotKey(x));
+      return h('button', { type: 'button', class: 'chip chip-s', 'aria-pressed': String(on), 'aria-label': `Especial, ${fmtDate(x.dia)}, ${x.de} às ${x.ate}`, onClick: async e => {
+        const b = e.currentTarget; b.disabled = true;
+        try { await act('especial', { dia: x.dia, de: x.de, ate: x.ate, especial: !on }, on ? 'O horário deixou de ser especial. As marcações mantêm-se.' : 'Horário especial guardado'); } catch (err) { toast(err.message, 'danger'); b.disabled = false; }
+      } }, 'Especial');
+    };
     const line = x => {
       const on = open.some(y => slotKey(y) === slotKey(x)), own = (v.horas || []).find(y => slotKey(y) === slotKey(x)), who = v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })), used = who.reduce((a, m) => a + m.n, 0);
       const b = box(on);
       b.addEventListener('change', () => set(b.checked ? [...open.filter(y => !clash(y, x)), x] : open.filter(y => slotKey(y) !== slotKey(x))));
-      return h('div', { class: 'row', dataset: { slot: x.dia + ' ' + x.de } }, h('label', { class: 'row grow' }, b, h('span', { class: 'grow' }, h('b', null, `${x.de} às ${x.ate}`),
+      return h('div', { class: 'slot-w', dataset: { slot: x.dia + ' ' + x.de } }, h('label', { class: 'row grow' }, b, h('span', { class: 'grow' }, h('b', null, `${x.de} às ${x.ate}`),
         h('span', { class: 'small muted', style: { display: 'block' } }, (on ? 'Aberto' : 'Fechado') + (who.length ? '. ' + who.map(m => m.nome + (m.n > 1 ? ` (${m.n})` : '') + (m.estado === 'pedido' ? ', por aprovar' : '')).join('; ') : '')),
         own ? h('span', { class: 'small muted', style: { display: 'block' } }, `Só neste dia. Habitual: ${own.base.de} às ${own.base.ate}`) : null)),
-        hasHours(v) ? h('button', { type: 'button', class: 'btn-text slot-h', 'aria-label': `Mudar horas de ${fmtDate(x.dia)}, ${x.de} às ${x.ate}`, html: icons.clock, onClick: () => editHours(x) }) : null,
-        used < v.config.lugares ? h('button', { type: 'button', class: 'btn-text', 'aria-label': `Reservar ${fmtDate(x.dia)}, ${x.de}`, onClick: () => reserve(x) }, 'Reservar') : h('span', { class: 'small muted' }, 'Cheio'));
+        h('div', { class: 'row slot-a' }, hasHours(v) ? h('button', { type: 'button', class: 'btn-text slot-h', 'aria-label': `Mudar horas de ${fmtDate(x.dia)}, ${x.de} às ${x.ate}`, html: icons.clock, onClick: () => editHours(x) }) : null, hasSpecial(v) ? special(x) : null, h('span', { class: 'grow' }),
+        used < v.config.lugares ? h('button', { type: 'button', class: 'btn-text', 'aria-label': `Reservar ${fmtDate(x.dia)}, ${x.de}`, onClick: () => reserve(x) }, 'Reservar') : h('span', { class: 'small muted' }, 'Cheio')));
     };
     const dirtyWeek = changed();
     agenda.replaceChildren(h('h2', null, 'Horários abertos'),
@@ -264,6 +293,7 @@ export async function render(root, [param] = []) {
       h('p', { class: 'small muted' }, 'Marca os horários que queres abrir. As visitas só os veem depois de guardares.' + (hasHours(v) ? ' Toca no relógio para mudares as horas só nesse dia.' : '')),
       h('div', { class: 'two' }, h('button', { type: 'button', class: 'btn', id: 'vis-all', onClick: () => set(days.flatMap(usual)) }, 'Todos'),
         h('button', { type: 'button', class: 'btn', id: 'vis-none', onClick: () => set([]) }, 'Nenhum')),
+      hasSpecial(v) ? h('p', { class: 'small muted' }, 'Num horário especial, a vaga que sobrar continua a aparecer às outras pessoas, como "depende de validação".') : '',
       ...days.map(d => h('div', null, h('h3', null, dayLabel(d)), slots(d).map(line))),
       dirtyWeek ? h('p', { class: 'note warn' }, 'Tens alterações por guardar nesta semana.') : '',
       btn('Guardar esta semana', async () => {
@@ -321,7 +351,7 @@ export async function render(root, [param] = []) {
     const rulesEn = area('vis-rules-en', 1500, c.regrasEn, '6'), textEn = area('vis-text-en', 300, c.notaEn, '3'), en = hasEnglish(v);
     approve.id = 'vis-approve'; single.id = 'vis-single';
     conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
-      h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats, h('span', { class: 'hint' }, 'Vêm todas na mesma marcação. Um horário já marcado deixa de aparecer às outras pessoas.')),
+      h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats, h('span', { class: 'hint' }, 'Vêm todas na mesma marcação. Um horário já marcado deixa de aparecer às outras pessoas, exceto se for especial.')),
       tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
       hasEntry(v) ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada'), rules, h('span', { class: 'hint' }, 'Aparecem antes de marcar e na visita marcada.')) : null,
       en ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada em inglês'), rulesEn, h('span', { class: 'hint' }, 'Se ficar vazio, quem vê a página em inglês lê as regras em português.')) : null,
@@ -348,8 +378,8 @@ export async function render(root, [param] = []) {
     note.replaceChildren(...[msg ? h('p', { class: 'note warn' }, msg) : !ready ? h('p', { class: 'note' }, 'A ligar ao teu script do Google') : null,
       ready && !v.push ? h('p', { class: 'note warn' }, 'Para seres avisado de cada pedido, liga as notificações em ', h('a', { href: '#lembretes', style: { color: 'inherit' } }, 'Lembretes'), '.') : null].filter(Boolean));
     note.hidden = !note.childElementCount;
-    const behind = ready && !old && !hasHours(v); // o script funciona, mas é anterior a uma das funções mais recentes
-    if (behind) note.append(h('p', { class: 'note warn' }, `Para ${hasEnglish(v) ? 'mudares as horas de um só dia' : hasEntry(v) ? 'teres a página das visitas também em inglês' : 'juntares o QR code e as regras de entrada, e teres a página também em inglês'}, atualiza o script do Google com os passos abaixo. O resto continua a funcionar.`)); note.hidden = !note.childElementCount;
+    const behind = ready && !old && !hasSpecial(v); // o script funciona, mas é anterior a uma das funções mais recentes
+    if (behind) note.append(h('p', { class: 'note warn' }, `Para ${hasHours(v) ? 'teres horários especiais e sugerires horas às visitas' : hasEnglish(v) ? 'mudares as horas de um só dia' : hasEntry(v) ? 'teres a página das visitas também em inglês' : 'juntares o QR code e as regras de entrada, e teres a página também em inglês'}, atualiza o script do Google com os passos abaixo. O resto continua a funcionar.`)); note.hidden = !note.childElementCount;
     help.hidden = !old && !behind;
     if (old || behind) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
     show();

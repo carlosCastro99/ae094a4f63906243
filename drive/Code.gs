@@ -225,6 +225,7 @@ function enviar_(p, c, agora) {
 // ---- visitas
 // Cada horário (janela) é um só bloco e aceita uma só marcação pelos links: quem marca traz logo as pessoas que vierem consigo.
 // Só o dono pode juntar outra reserva ao mesmo horário, enquanto houver lugares.
+// Um horário marcado como especial num dia ('v-especiais'), se ainda tiver lugar, continua a aparecer às outras pessoas, sempre dependente de o dono aprovar.
 // Só se podem marcar os horários que o dono abriu ('v-abertos'). Reservar um lugar pela app não precisa de o horário estar aberto.
 // Cada marcação fica numa propriedade 'v:<id>'. Os dados de quem visita apagam-se VISITAS_DIAS dias depois da visita.
 // Cada pessoa convidada fica em 'p:<id>', com o código do link dela. Fica até o dono anular o link.
@@ -272,15 +273,25 @@ function mesmoNome_(a, b) { return a.toLowerCase() === b.toLowerCase(); }
 function ativa_(m) { return m.estado === 'ok' || m.estado === 'pedido'; }
 
 function abertos_(p) { return JSON.parse(p.getProperty('v-abertos') || '[]'); }
-/** Horários abertos, com as pessoas que ainda se podem marcar (0 se já houver marcação): [{dia, horas: [[de, ate, livres], ...]}]. O de hoje conta até acabar. */
-function horarios_(c, marc, abertos, agora) {
-  var out = [];
-  abertos.filter(function (x) { return x.dia > agora.dia || (x.dia === agora.dia && minutos_(x.ate) > agora.min); })
+/** Horários abertos, com as pessoas que ainda se podem marcar (0 se já houver marcação) e se depende de validação, por já lá haver
+ * outra visita num horário especial: [{dia, horas: [[de, ate, livres, depende], ...]}]. O de hoje conta até acabar. */
+function horarios_(p, c, marc, eu, agora) {
+  var out = [], especiais = especiais_(p);
+  abertos_(p).filter(function (x) { return x.dia > agora.dia || (x.dia === agora.dia && minutos_(x.ate) > agora.min); })
     .sort(function (a, b) { return a.dia + a.de < b.dia + b.de ? -1 : 1; }).forEach(function (x) {
       if (!out.length || out[out.length - 1].dia !== x.dia) out.push({ dia: x.dia, horas: [] });
-      out[out.length - 1].horas.push([x.de, x.ate, marc.some(function (m) { return ocupa_(m, x); }) ? 0 : c.lugares]);
+      out[out.length - 1].horas.push([x.de, x.ate].concat(vagas_(c, marc.filter(function (m) { return ocupa_(m, x); }), eu, especiais.some(function (y) { return mesmoHorario_(x, y); }))));
     });
   return out;
+}
+function mesmoHorario_(a, b) { return a.dia === b.dia && a.de === b.de && a.ate === b.ate; }
+/** Horários especiais: [{dia, de, ate}]. */
+function especiais_(p) { return JSON.parse(p.getProperty('v-especiais') || '[]'); }
+/** [livres, depende] para esta pessoa, com as marcações que o horário já tem. */
+function vagas_(c, la, eu, especial) {
+  if (!la.length) return [c.lugares, false];
+  if (!especial || la.some(function (m) { return m.convite === eu.id; })) return [0, false];
+  return [Math.max(0, la.reduce(function (n, m) { return n - m.n; }, c.lugares)), true];
 }
 function ocupa_(m, x) { return ativa_(m) && m.dia === x.dia && m.hora < x.ate && m.ate > x.de; }
 /** Lugares que sobram para o dono reservar. */
@@ -295,7 +306,7 @@ function visitasVer(codigo) {
   var p = PropertiesService.getScriptProperties(), eu = quem_(p, codigo);
   if (!eu) return JSON.stringify({ ok: false, error: 'link' });
   var c = config_(p), marc = marcacoes_(p), agora = agora_(c);
-  var dias = horarios_(c, marc, abertos_(p), agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
+  var dias = horarios_(p, c, marc, eu, agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
   var minhas = marc.filter(function (m) { return m.convite === eu.id && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
     .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(m, p); });
   return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras, notaEn: c.notaEn, regrasEn: c.regrasEn, lingua: eu.lingua || '' });
@@ -304,7 +315,7 @@ function visitasVer(codigo) {
 /** O que a pessoa pode ver da sua própria marcação. O QR code de entrada só sai daqui com a visita confirmada e ainda por acontecer. */
 function publica_(m, p) {
   return { ok: true, id: m.id, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado,
-    qr: m.estado === 'ok' && m.dia >= agora_(config_(p)).dia ? lerQr_(p) : '' };
+    sugestao: (m.estado === 'ok' && m.sugestao) || null, qr: m.estado === 'ok' && m.dia >= agora_(config_(p)).dia ? lerQr_(p) : '' };
 }
 
 function lerQr_(p) {
@@ -352,11 +363,11 @@ function visitasMarcar(codigo, pedido) {
     limparVisitas_(p, c);
     var marc = marcacoes_(p);
     if (marc.length >= VISITAS_MAX) return { ok: false, error: 'cheio' };
-    var livre = 0, ate = '';
-    horarios_(c, marc, abertos_(p), agora_(c)).forEach(function (d) { if (d.dia === q.dia) d.horas.forEach(function (h) { if (h[0] === q.hora) { ate = h[1]; livre = h[2]; } }); });
+    var livre = 0, ate = '', depende = false;
+    horarios_(p, c, marc, eu, agora_(c)).forEach(function (d) { if (d.dia === q.dia) d.horas.forEach(function (h) { if (h[0] === q.hora) { ate = h[1]; livre = h[2]; depende = h[3]; } }); });
     if (livre < lista.length) return { ok: false, error: 'cheio' };
     if (lista.some(function (x) { return x.chegada && (x.chegada < q.hora || x.chegada >= ate); })) return { ok: false, error: 'formato' };
-    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, convite: eu.id, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar ? 'pedido' : 'ok', t: Date.now() };
+    var m = { id: Utilities.getUuid().slice(0, 8), chave: q.chave, convite: eu.id, nome: juntar_(lista), pessoas: lista, n: lista.length, dia: q.dia, hora: q.hora, ate: ate, estado: c.aprovar || depende ? 'pedido' : 'ok', t: Date.now() };
     p.setProperty('v:' + m.id, JSON.stringify(m));
     if (LINGUA.test(q.lingua) && q.lingua !== eu.lingua) { eu.lingua = q.lingua; p.setProperty('p:' + eu.id, JSON.stringify(eu)); } // para a app lhe escrever na língua que usou
     guardarAviso_(p, m.estado === 'pedido' ? 'pedido' : 'nova', m);
@@ -419,6 +430,7 @@ function visitas_(m, p) {
     nomesAntigos_(p);
     if (m.acao === 'visitas-config') erro = guardarConfig_(p, c, m.config);
     else if (m.acao === 'visitas-semana') erro = guardarSemana_(p, c, m);
+    else if (m.acao === 'visitas-especial') erro = guardarEspecial_(p, c, m);
     else if (m.acao === 'visitas-horas') erro = mudarHoras_(p, c, m);
     else if (m.acao === 'visitas-reservar') erro = reservar_(p, c, m);
     else if (m.acao === 'visitas-pessoa') erro = pessoa_(p, m);
@@ -428,7 +440,12 @@ function visitas_(m, p) {
       if (!v) erro = 'desapareceu';
       else if (m.estado !== 'ok' && m.estado !== 'cancelada') erro = 'formato';
       else if (!ativa_(v)) erro = 'mudou'; // a pessoa desmarcou entretanto
-      else { v.estado = m.estado; p.setProperty('v:' + v.id, JSON.stringify(v)); }
+      else if (m.sugestao && !(m.estado === 'ok' && sugestaoCerta_(v, m.sugestao))) erro = 'formato';
+      else {
+        v.estado = m.estado;
+        if (m.sugestao) v.sugestao = { de: m.sugestao.de, ate: m.sugestao.ate }; else if (m.sugestao === null) delete v.sugestao; // sem o campo, fica como estava
+        p.setProperty('v:' + v.id, JSON.stringify(v));
+      }
     } else if (m.acao === 'visitas-eliminar') { // sai da lista do dono; o link da pessoa continua a dizer que foi cancelada
       var x = JSON.parse((ID.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
       if (!x) erro = 'desapareceu';
@@ -436,8 +453,8 @@ function visitas_(m, p) {
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
-      marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '' }; }) };
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), especiais: especiais_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
+      marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '', sugestao: x.sugestao || null }; }) };
   });
 }
 
@@ -460,13 +477,28 @@ function guardarSemana_(p, c, m) {
   return null;
 }
 
+/** Horas a que o dono sugere que a pessoa venha, dentro do horário marcado: {de, ate}. O fim pode faltar (''). */
+function sugestaoCerta_(v, s) {
+  return !!s && HORA.test(s.de) && s.de >= v.hora && s.de < v.ate && (s.ate === '' || (HORA.test(s.ate) && s.ate > s.de && s.ate <= v.ate));
+}
+/** Marca ou desmarca um horário de um dia como especial. As marcações não mudam. */
+function guardarEspecial_(p, c, m) {
+  var hoje = agora_(c).dia;
+  if (!DIA.test(m.dia) || m.dia < hoje || !semSobrepor_([m]) || typeof m.especial !== 'boolean') return 'formato';
+  var l = especiais_(p).filter(function (x) { return x.dia >= hoje && !mesmoHorario_(x, m); });
+  if (m.especial) l.push({ dia: m.dia, de: m.de, ate: m.ate });
+  if (l.length > 100) return 'cheio';
+  p.setProperty('v-especiais', JSON.stringify(l));
+  return null;
+}
+
 /** Horários habituais com outras horas num só dia: [{dia, base: {de, ate}, de, ate}]. */
 function horasDoDia_(p) { return JSON.parse(p.getProperty('v-horas') || '[]'); }
 /** Muda o início e o fim de um horário só num dia. As marcações desse horário passam para as horas novas. */
 function mudarHoras_(p, c, m) {
   var n = m.novo, hoje = agora_(c).dia;
   if (!DIA.test(m.dia) || m.dia < hoje || !semSobrepor_([m]) || !n || !semSobrepor_([n])) return 'formato';
-  var este = function (x) { return x.dia === m.dia && x.de === m.de && x.ate === m.ate; };
+  var este = function (x) { return mesmoHorario_(x, m); }, mudar = function (x) { return este(x) ? { dia: x.dia, de: n.de, ate: n.ate } : x; };
   var choca = function (de, ate) { return de < n.ate && ate > n.de; };
   var abertos = abertos_(p), marc = marcacoes_(p).filter(function (x) { return ativa_(x) && x.dia === m.dia; });
   var minhas = marc.filter(function (x) { return x.hora === m.de && x.ate === m.ate; });
@@ -478,10 +510,11 @@ function mudarHoras_(p, c, m) {
   var habitual = c.janelas.some(function (j) { return j.de === base.de && j.ate === base.ate; });
   if (habitual && (base.de !== n.de || base.ate !== n.ate)) l.push({ dia: m.dia, base: base, de: n.de, ate: n.ate });
   if (l.length > 60) return 'cheio';
-  var novas = { 'v-horas': JSON.stringify(l), 'v-abertos': JSON.stringify(abertos.map(function (x) { return este(x) ? { dia: x.dia, de: n.de, ate: n.ate } : x; })) };
+  var novas = { 'v-horas': JSON.stringify(l), 'v-abertos': JSON.stringify(abertos.map(mudar)), 'v-especiais': JSON.stringify(especiais_(p).map(mudar)) };
   minhas.forEach(function (x) {
     x.hora = n.de; x.ate = n.ate;
     (x.pessoas || []).forEach(function (q) { if (q.chegada && (q.chegada < n.de || q.chegada >= n.ate)) q.chegada = ''; });
+    if (x.sugestao && !sugestaoCerta_(x, x.sugestao)) delete x.sugestao;
     novas['v:' + x.id] = JSON.stringify(x);
   });
   p.setProperties(novas); // tudo de uma vez, para o horário e as marcações nunca ficarem com horas diferentes
@@ -608,6 +641,9 @@ select{padding-right:42px;background-repeat:no-repeat;background-position:right 
 .who li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
 .who b{min-width:0}
 .who span{flex:none;color:var(--muted)}
+.slot .g .dep{font-weight:650;color:var(--accent)}
+.slot[aria-pressed=true] .g .dep{color:inherit}
+#sugestao b{font-size:20px}
 .regras{white-space:pre-line}
 .qr{display:block;width:100%;max-width:340px;margin:0 auto;background:#fff;border-radius:16px;padding:14px}
 @media (max-width:340px){.slot .p{display:none}}
@@ -695,12 +731,14 @@ function chamar(f, a, cb) {
 function mostrar() { M.replaceChildren.apply(M, arguments); }
 function novaChave() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
+/** Horas sugeridas: 'das 16:00 às 17:00', ou só 'às 16:00'. */
+function sugeridas(s) { return s.ate ? L('das ', 'from ') + s.de + L(' às ', ' to ') + s.ate : L('às ', 'at ') + s.de; }
 function minhasVisitas(l) {
   if (!l || !l.length) return '';
   var E = { ok: L('Marcada', 'Confirmed'), pedido: L('À espera de confirmação', 'Waiting for confirmation'), cancelada: L('Cancelada', 'Cancelled') }, I = { ok: 'certo', pedido: 'espera', cancelada: 'nao' };
   return el.apply(null, ['section', { id: 'minhas' }, el('h2', null, l.length === 1 ? L('A tua visita', 'Your visit') : L('As tuas visitas', 'Your visits'))].concat(l.map(function (x) {
     return el('button', { type: 'button', 'class': 'slot', onclick: function () { minha(x, true); } }, ic('ic', I[x.estado]),
-      el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, das(x.hora, x.ate)), el('span', null, E[x.estado])));
+      el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, das(x.hora, x.ate)), x.sugestao ? el('span', null, L('Vem ', 'Come ') + sugeridas(x.sugestao)) : null, el('span', null, E[x.estado])));
   })));
 }
 function regras() { var r = escrito('regras', 'regras'); return r ? el('section', { id: 'regras' }, el('h2', null, L('Regras de entrada', 'Entry rules')), r) : ''; }
@@ -721,8 +759,8 @@ function escolher(aviso) {
   titulo(ola, L('Escolhe quando queres vir.', 'Choose when you would like to come.'));
   var d = r.dias.filter(function (x) { return x.dia === dia; })[0];
   if (!d) { d = r.dias[0]; dia = d.dia; hora = null; }
-  var livres = 0;
-  d.horas.forEach(function (h) { if (h[0] === hora) { livres = h[2]; ate = h[1]; } });
+  var livres = 0, depende = false;
+  d.horas.forEach(function (h) { if (h[0] === hora) { livres = h[2]; ate = h[1]; depende = h[3]; } });
   if (!livres) hora = null; else if (quem.length > livres) quem = quem.slice(0, livres);
   var dias = el('div', { 'class': 'days', role: 'group', 'aria-label': L('Dia', 'Day') });
   r.dias.forEach(function (x) {
@@ -737,7 +775,7 @@ function escolher(aviso) {
     horas.append(el('button', { type: 'button', 'class': 'slot', 'aria-pressed': String(h[0] === hora), onclick: function () {
       hora = h[0]; quem.forEach(function (x) { x.chegada = ''; }); escolher();
       document.getElementById('dados').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-    } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + L(' às ', ' to ') + h[1]), el('span', null, L.apply(null, PARTE[k]))),
+    } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + L(' às ', ' to ') + h[1]), el('span', null, L.apply(null, PARTE[k])), h[3] ? el('span', { 'class': 'dep' }, L('Depende de validação', 'Subject to approval')) : null),
       el('div', { 'class': 'p' }, figuras, h[2] === 1 ? pessoas(1) : L('até ', 'up to ') + h[2])));
   });
   mostrar(
@@ -746,8 +784,8 @@ function escolher(aviso) {
     tuas,
     el('section', null, el('h2', null, L('Dia', 'Day')), dias),
     el('section', null, el('h2', null, maiuscula(longa(dia))), horas,
-      el('p', { 'class': 'muted' }, (r.lugares > 1 ? L('Cada horário é para uma só marcação, até ' + pessoas(r.lugares) + '. Se vierem juntos, marquem numa só.', 'Each time slot is for one booking only, up to ' + pessoas(r.lugares) + '. If you are coming together, make a single booking.') : L('Cada horário é para uma só pessoa.', 'Each time slot is for one person only.')) + (r.umaDeCada && r.lugares > 1 ? L(' Só entra uma de cada vez, mas podem trocar a meio.', ' Only one can be in the room at a time, but you can swap halfway.') : ''))),
-    hora ? formulario(r, livres) : '');
+      el('p', { 'class': 'muted' }, (r.lugares > 1 ? L('Cada horário é para uma só marcação, até ' + pessoas(r.lugares) + '. Se vierem juntos, marquem numa só.', 'Each time slot is for one booking only, up to ' + pessoas(r.lugares) + '. If you are coming together, make a single booking.') : L('Cada horário é para uma só pessoa.', 'Each time slot is for one person only.')) + (d.horas.some(function (h) { return h[3]; }) ? L(' Os que dependem de validação já têm outra visita.', ' Those subject to approval already have another visit.') : '') + (r.umaDeCada && r.lugares > 1 ? L(' Só entra uma de cada vez, mas podem trocar a meio.', ' Only one can be in the room at a time, but you can swap halfway.') : ''))),
+    hora ? formulario(r, livres, depende) : '');
 }
 /** De 15 em 15 minutos, dentro do horário escolhido. */
 function chegadas() {
@@ -765,7 +803,7 @@ function pessoa(x, i, total) {
     el('label', null, i ? L('Nome', 'Name') : L('O teu nome', 'Your name'), nome),
     el('label', null, el('span', null, L('Hora de chegada ', 'Arrival time '), el('small', null, L('(opcional)', '(optional)'))), c));
 }
-function formulario(r, livres) {
+function formulario(r, livres, depende) {
   var campos = el('div', { style: 'display:contents' }), escolha = el('div', { 'class': 'two', role: 'group', 'aria-label': L('Quantas pessoas', 'How many people') });
   var desenhar = function () {
     escolha.replaceChildren(); campos.replaceChildren();
@@ -796,8 +834,9 @@ function formulario(r, livres) {
       chave = null;
       chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(x.error || 'interno'); scrollTo(0, 0); } else falha(y.error); });
     });
-  } }, r.aprovar ? L('Pedir visita', 'Request visit') : L('Marcar visita', 'Book visit'));
-  return el('section', { id: 'dados' }, el('h2', null, L('Quem vem?', 'Who is coming?')), livres > 1 ? escolha : '', campos,
+  } }, r.aprovar || depende ? L('Pedir visita', 'Request visit') : L('Marcar visita', 'Book visit'));
+  return el('section', { id: 'dados' }, el('h2', null, L('Quem vem?', 'Who is coming?')),
+    depende ? el('p', { 'class': 'note' }, L('Já há outra visita neste horário. O teu pedido depende de validação, e podes receber uma hora certa para vires.', 'There is already another visit in this time slot. Your request is subject to approval, and you may be given a specific time to come.')) : '', livres > 1 ? escolha : '', campos,
     escrito('regras', 'regras') ? el('div', { 'class': 'note' }, el('b', null, L('Regras de entrada', 'Entry rules')), escrito('regras', 'regras')) : '', e, b,
     el('p', { 'class': 'muted' }, L('Os nomes desta marcação só são vistos por quem vais visitar e são apagados uma semana depois da visita.', 'Only the person you are visiting sees the names in this booking. They are deleted one week after the visit.')));
 }
@@ -823,7 +862,8 @@ function minha(x, agora) {
   var lista = el('ul', { 'class': 'who' });
   (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, L('chega às ', 'arrives at ') + q.chegada) : '')); });
   mostrar(
-    el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, das(x.hora, x.ate))), lista),
+    el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, das(x.hora, x.ate))),
+      x.sugestao ? el('div', { 'class': 'note', id: 'sugestao' }, el('b', null, L('Vem ', 'Please come ') + sugeridas(x.sugestao)), el('div', null, L('É a hora sugerida por quem vais visitar.', 'This is the time suggested by the person you are visiting.'))) : '', lista),
     entrada(x), ativa ? regras() : '',
     ativa ? el('p', { 'class': 'note' }, 
       L((x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.',
