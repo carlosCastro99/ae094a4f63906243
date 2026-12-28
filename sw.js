@@ -1,9 +1,9 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'e2ba11f9', FILES = {
+const VERSION = '28c6b850', FILES = {
  "css/app.css": "d89dcb7172d37a03639d9866809d4d659eab5ce435fe493acc31f7cbfefa0a21",
- "css/extra.css": "a520427e28998a494675e4043fde82c6f352726e78716e87ddd2b6218496fa80",
+ "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "d3497642d85481550543a71e7dde7bfe7a95ec22946c5d4afffaa297a7395300",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
@@ -11,15 +11,16 @@ const VERSION = 'e2ba11f9', FILES = {
  "icons/icon-512.png": "f05e12496a777d17c11524494b463afcc744b4b591b562fe5ebb05d2f791d623",
  "icons/logo.svg": "4200dfe381a23b8eadcff51d7314b66dc8933aefb1a217ca82d3c7884afafb20",
  "icons/maskable-512.png": "62ecb8b868da6805468deabf3f31e01a6c6641ef47abb4327b0350bb06914218",
- "index.html": "ec84a7eee55d359a130b802855d5ee38d1db89362d99012ab8ef54477c6b11b5",
+ "index.html": "d7121f890b3204ab5df921fe23cfb1e8f22ad45686b9498f977179c40f5797e6",
  "js/app.js": "1bf5e62ed637a7078a7db3832f381d63e50724d678f7c5b238ca29a9fa1a5b11",
- "js/core/auto.js": "1c2eb9b5f532747dd16ada9b542ff9192f7dfe587b3e25be7bf88b17fde75c38",
+ "js/core/auto.js": "65b159399195ed34b82ef61c5b48e8f60a19945c514dc6a0894a625f3946f096",
  "js/core/backup.js": "504e64280a0ed61ff3c331b9bc400f248659db60a2baca3ec22c112a2fde830a",
  "js/core/days.js": "bc17ab20e7309c41b8e54a6d719a5561c8a1983636e5549aacb1c2c12084c0b3",
  "js/core/db.js": "2c0dcbef876686c29ad247f242d20aff8c3cbc13428fdbb95ad72d8826d00ec6",
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
+ "js/core/ia.js": "37e838c0e004ad15f6f674445081b14238cbc6241ec041350c2f77e410e03bc3",
  "js/core/icons.js": "8af40e2dfbee051d1e0da401f1565813701f72a0755493cd19b5a8ed1b62298b",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
@@ -37,7 +38,8 @@ const VERSION = 'e2ba11f9', FILES = {
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
  "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
- "js/extra/meds.js": "c38fca472c69f382b75382a167a02abf8a3c7571481a00f6381669c00df7ba40",
+ "js/extra/medfoto.js": "a45a95433884eaf373d543424c52f4a4e0ad2594ab9a29bb7644671af8946056",
+ "js/extra/meds.js": "446896bb2a49dfcf0a5ad6416307af4bf6ab56899432df955f57e24428bc8812",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
  "js/extra/report.js": "209e4e2956435b5fda611234c5f13ec63ccc875a1d5903b25ddf4d4106c3579d",
  "js/extra/timelapse.js": "27c98b3c32d225600419c7557106a015fca213154d6d709534652ecb44a4b736",
