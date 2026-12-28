@@ -4,6 +4,7 @@ import { icons } from '../core/icons.js';
 import { readiness, checkUpdate, applyUpdate, updateReady } from '../core/offline.js';
 import { EVERY } from '../core/auto.js';
 import { telHref } from './fever.js';
+import { iaCard } from './ia.js';
 
 const ico = svg => h('span', { class: 'ic', html: svg });
 const link = (href, icon, label) => h('a', { href }, ico(icon), h('b', { class: 'grow' }, label), h('span', { html: icons.right.replace('<svg', '<svg class="chev"'), style: { display: 'contents' } }));
@@ -38,7 +39,9 @@ export function readinessBox() {
   return { el, draw, stop() { alive = false; clearTimeout(t); window.removeEventListener('offline:state', draw); } };
 }
 
-export async function definicoes(root) {
+const SET_TABS = [['geral', 'Geral'], ['backup', 'Backup'], ['ia', 'IA'], ['app', 'App']];
+/** param: separador a abrir (#definicoes/ia). Sem ele, abre em App se houver uma versão nova à espera. */
+export async function definicoes(root, [param] = []) {
   const s = await getSettings();
   const adm = h('input', { type: 'date', value: s.admissionDate || '', id: 'set-adm' }), tr = h('input', { type: 'date', value: s.treatmentDate || '', id: 'set-tr' });
   const fever = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(s.feverLimit), id: 'set-fever', autocomplete: 'off' });
@@ -78,20 +81,34 @@ export async function definicoes(root) {
   const apply = h('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'upd-apply', hidden: true, onClick: applyUpdate }, 'Atualizar agora');
   const drawApply = async () => { apply.hidden = !await updateReady(); };
 
-  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Definições')), h('div', { class: 'stack' },
-    h('section', { class: 'card stack' }, h('h2', null, 'Datas'),
-      h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm), h('label', { class: 'field' }, h('span', null, 'Primeiro dia de tratamento'), tr, h('span', { class: 'hint' }, 'Opcional. Se a data mudar, muda-a aqui.'))),
-    h('section', { class: 'card stack' }, h('h2', null, 'Aviso de febre'),
-      h('label', { class: 'field' }, h('span', null, 'Avisar a partir de (°C)'), fever), h('label', { class: 'field' }, h('span', null, 'Telefone do hospital'), phone, h('span', { class: 'hint' }, 'Aparece como botão de chamada no aviso.'))),
-    h('section', { class: 'card stack' }, h('h2', null, 'Backup automático'),
-      h('label', { class: 'field' }, h('span', null, 'Com a app aberta, enviar'), every, h('span', { class: 'hint' }, 'Também envia ao abrir a app, ao voltar a ela e depois de cada foto.')),
-      h('a', { class: 'btn btn-block', href: '#backup' }, 'Abrir o backup')),
-    h('section', { class: 'card stack-s' }, h('h2', null, 'Lembretes'),
-      h('p', { class: 'small' }, 'A app pode avisar-te todos os dias para registares a foto, o peso e as refeições.'),
-      h('a', { class: 'btn btn-block', href: '#lembretes' }, 'Abrir os lembretes')),
-    h('section', { class: 'card stack' }, h('h2', null, 'A app neste telemóvel'), box.el, look, res, apply),
-    h('section', { class: 'card stack-s' }, h('h2', null, 'Armazenamento'), store),
-    isStandalone() ? null : h('p', { class: 'note warn' }, 'Estás a usar a app no Safari. Os dados daqui não passam para a app instalada no ecrã principal, a não ser por backup.')));
+  const panel = (k, ...cards) => h('div', { class: 'stack', id: 'set-panel-' + k }, cards);
+  const panels = {
+    geral: panel('geral',
+      h('section', { class: 'card stack' }, h('h2', null, 'Datas'),
+        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm), h('label', { class: 'field' }, h('span', null, 'Primeiro dia de tratamento'), tr, h('span', { class: 'hint' }, 'Opcional. Se a data mudar, muda-a aqui.'))),
+      h('section', { class: 'card stack' }, h('h2', null, 'Aviso de febre'),
+        h('label', { class: 'field' }, h('span', null, 'Avisar a partir de (°C)'), fever), h('label', { class: 'field' }, h('span', null, 'Telefone do hospital'), phone, h('span', { class: 'hint' }, 'Aparece como botão de chamada no aviso.'))),
+      h('section', { class: 'card stack-s' }, h('h2', null, 'Lembretes'),
+        h('p', { class: 'small' }, 'A app pode avisar-te todos os dias para registares a foto, o peso e as refeições.'),
+        h('a', { class: 'btn btn-block', href: '#lembretes' }, 'Abrir os lembretes'))),
+    backup: panel('backup',
+      h('section', { class: 'card stack' }, h('h2', null, 'Backup automático'),
+        h('label', { class: 'field' }, h('span', null, 'Com a app aberta, enviar'), every, h('span', { class: 'hint' }, 'Também envia ao abrir a app, ao voltar a ela e depois de cada foto.')),
+        h('a', { class: 'btn btn-block', href: '#backup' }, 'Abrir o backup')),
+      h('section', { class: 'card stack-s' }, h('h2', null, 'Armazenamento'), store)),
+    ia: panel('ia', iaCard()),
+    app: panel('app',
+      h('section', { class: 'card stack' }, h('h2', null, 'A app neste telemóvel'), box.el, look, res, apply),
+      isStandalone() ? null : h('p', { class: 'note warn' }, 'Estás a usar a app no Safari. Os dados daqui não passam para a app instalada no ecrã principal, a não ser por backup.'))
+  };
+  const tabs = h('div', { class: 'seg', id: 'set-tabs', role: 'group', 'aria-label': 'Definições' });
+  const show = cur => {
+    tabs.replaceChildren(...SET_TABS.map(([k, l]) => h('button', { type: 'button', class: 'chip', id: 'set-tab-' + k, 'aria-pressed': String(k === cur), onClick: () => { history.replaceState(null, '', '#definicoes/' + k); show(k); scrollTo(0, 0); } }, l)));
+    for (const k in panels) panels[k].hidden = k !== cur;
+  };
+  show(Object.hasOwn(panels, param) ? param : await updateReady().catch(() => false) ? 'app' : 'geral');
+
+  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#mais', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Definições')), h('div', { class: 'stack' }, tabs, Object.values(panels)));
   drawStore(); drawApply();
   return () => { box.stop(); savePhone.flush(); };
 }

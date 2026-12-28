@@ -1,8 +1,9 @@
 // Fotografias dos medicamentos e identificação por IA. A foto fica no telemóvel; só é enviada com um toque em Enviar.
 import { all, get, put, del, uuid } from '../core/db.js';
-import { nowTime, resizeImage, zoom, confirmSheet } from '../core/util.js';
-import { identify, hasKey, saveKey, removeKey, validKey } from '../core/ia.js';
-import { h, sheet, toast, today, btn, field, guard } from './common.js';
+import { nowTime, resizeImage, zoom } from '../core/util.js';
+import { identify, hasKey } from '../core/ia.js';
+import { setupKey } from '../views/ia.js';
+import { h, sheet, toast, today, btn, guard } from './common.js';
 
 /** Botão que abre a câmara ou a galeria (o iPhone pergunta qual). onPhoto recebe {blob, w, h}. */
 export function photoButton(label, onPhoto, kind = '') {
@@ -43,42 +44,6 @@ export function sameMed(found, meds) {
     const b = strength(m.name);
     return m.name && !(a && b && a !== b) && (brand(m.name) === brand(found.name) || (!!found.substance && [plain(m.substance), brand(m.name)].includes(plain(found.substance))));
   }) || null;
-}
-
-/** Ligar a IA: o utilizador cola uma chave sua. Resolve true se ficou ligada. */
-export function setupKey() {
-  return new Promise((resolve) => {
-    let ok = false;
-    const key = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', id: 'ia-key' });
-    sheet({
-      title: 'Ligar a IA', closeLabel: 'Fechar',
-      content: [
-        h('p', null, 'A identificação usa a Groq, com uma conta tua. O plano grátis tem um limite de fotos por dia.'),
-        h('ol', { class: 'x-steps' },
-          h('li', null, 'Abre console.groq.com no Safari e cria conta.'),
-          h('li', null, 'Em Settings, Data Controls, liga Zero Data Retention, para a Groq não guardar as fotos.'),
-          h('li', null, 'Em API Keys, cria uma chave e copia-a.'),
-          h('li', null, 'Cola-a aqui em baixo.')),
-        field('Chave', key, 'Fica só neste iPhone. Não vai para o backup nem para o site.')],
-      actions: [{ label: 'Guardar chave', kind: 'primary', onClick: async () => {
-        const v = key.value.trim();
-        if (!validKey(v)) { toast('Isto não parece uma chave. Começa por gsk_', 'warn'); return false; }
-        await saveKey(v); ok = true; toast('IA ligada', 'ok');
-      } }],
-      onClose: () => resolve(ok),
-    });
-  });
-}
-/** Cartão no fim do ecrã, para ligar ou desligar. */
-export async function aiCard(redraw) {
-  const on = await hasKey();
-  return h('details', { class: 'card x-details' }, h('summary', null, `Identificar por IA: ${on ? 'ligado' : 'desligado'}`),
-    h('div', { class: 'stack-s' },
-      h('p', { class: 'muted small' }, 'Só é enviada a foto que escolheres, e só depois de tocares em Enviar. O resto dos teus registos nunca sai do telemóvel por aqui.'),
-      on ? btn('Desligar e apagar a chave', async () => {
-        if (!await confirmSheet({ title: 'Desligar a IA?', text: 'A chave é apagada deste iPhone. Os medicamentos e as fotos ficam.', ok: 'Desligar' })) return;
-        await removeKey(); redraw();
-      }, 'block') : btn('Ligar a IA', async () => { if (await setupKey()) redraw(); }, 'block')));
 }
 
 const SURE = { alta: 'Nome bem legível', media: 'Leitura incompleta: confirma o nome', baixa: 'Com dúvidas: confirma bem o nome' };
