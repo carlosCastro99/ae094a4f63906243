@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '2a0614bf', FILES = {
- "css/app.css": "af9546109effff9bac6a5e61396893c5d8ae8489ac9f2c0165486b9129d63802",
+const VERSION = 'bbe9ab53', FILES = {
+ "css/app.css": "24905cd8a1c9f2abd90d0b24e8fdfd78014711836c763c4119c693ab84aadde0",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "2c3073d73639476b7cefebe1e022de2f2c0aa018ef542b02704716e4c8c82538",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
@@ -55,7 +55,7 @@ const VERSION = '2a0614bf', FILES = {
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
  "js/views/mais.js": "331f47e7baa3e6fae15081e97fbee4dacf585b5054752df47c9efa53136a8931",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
- "js/views/visitas.js": "cf1a849c6d36b983cf94a2e43f1dcd1d72013fccd46d0b4e27f13950631bd1a2",
+ "js/views/visitas.js": "6a0710fa223beea1a4f86688fd8916210001ec8a3122e00bb7c3ffa8c0ab7ef6",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",

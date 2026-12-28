@@ -1,7 +1,7 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
 import { getVisits, visits, linkOf, active, byTime, hasEntry, hasEnglish, hasHours, hasSpecial, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
-import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural, errorText } from '../core/util.js';
+import { h, toast, sheet, confirmSheet, diffDays, today, nowTime, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
 import { readEntryCode } from '../core/qr.js';
 import { icons } from '../core/icons.js';
@@ -14,6 +14,9 @@ const box = on => h('input', { type: 'checkbox', checked: on, style: { width: '2
 const tick = (input, label) => h('label', { class: 'row' }, input, h('b', { class: 'grow' }, label));
 const monday = d => addDays(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
 const clash = (a, b) => a.dia === b.dia && a.de < b.ate && a.ate > b.de;
+/** O horário já acabou. O que está a decorrer ainda conta, como na página das visitas. */
+const over = x => x.dia < today() || (x.dia === today() && x.ate <= nowTime());
+const slotOf = m => ({ dia: m.dia, de: m.hora, ate: m.ate });
 const slotKey = x => x.dia + x.de + x.ate;
 /** 'Chegada prevista: Ana às 11:30, Rui às 13:00', ou '' se ninguém a indicou. */
 const arrivals = m => { const l = (m.pessoas || []).filter(p => p.chegada); return l.length ? 'Chegada prevista: ' + (m.n > 1 ? l.map(p => `${p.nome} às ${p.chegada}`).join(', ') : l[0].chegada) : ''; };
@@ -142,42 +145,55 @@ export async function render(root, [param] = []) {
     h('span', { class: 'grow' }, h('b', { class: active(m) ? '' : 'muted' }, m.nome + (m.n > 1 && !(m.pessoas || []).length ? ` (${m.n})` : '')),
       h('span', { class: 'small muted sub' }, m.sugestao ? `Vem ${hint(m.sugestao)}` : `${m.hora} às ${m.ate}`), m.estado !== 'ok' ? h('span', { class: 'small muted sub' }, STATE[m.estado]) : null,
       others(m).length && !inSpecial(m) ? h('span', { class: 'small sub wait' }, `No mesmo horário: ${others(m).map(x => x.nome).join('; ')}`) : null), chev())), true));
+  // ---- horários já passados: escondidos, salvo se o dono os quiser ver
+  let hiding = null;
+  const hide = () => { if (hiding === null) { hiding = true; try { hiding = localStorage.getItem('visitas-passados') !== 'ver'; } catch { /* sem memória */ } } return hiding; };
+  const hideRow = id => {
+    const b = box(hide());
+    b.id = id;
+    b.addEventListener('change', () => { hiding = b.checked; calWeek = null; try { localStorage.setItem('visitas-passados', hiding ? 'ocultar' : 'ver'); } catch { /* só desta vez */ } drawList(); drawWeek(); });
+    return h('label', { class: 'row hide-r' }, b, h('span', { class: 'grow' }, 'Ocultar horários já passados'));
+  };
+  /** Horários habituais de um dia, com as horas que tiverem sido mudadas só nesse dia. */
+  const usual = dia => v.config.janelas.map(j => { const o = (v.horas || []).find(y => y.dia === dia && y.base.de === j.de && y.base.ate === j.ate) || j; return { dia, de: o.de, ate: o.ate }; });
+  const dayOver = d => d < today() || (d === today() && [...usual(d), ...v.abertos, ...v.marcacoes.filter(active).map(slotOf)].every(x => x.dia !== d || over(x)));
   // ---- calendário: uma linha por dia, uma coluna por horário habitual
   let chosenView = null;
   const view = () => { if (!chosenView) { try { chosenView = localStorage.getItem('visitas-vista'); } catch { /* sem memória */ } } return chosenView === 'lista' ? 'lista' : 'calendario'; };
   const setView = k => { chosenView = k; try { localStorage.setItem('visitas-vista', k); } catch { /* só desta vez */ } };
   function calendar(all) {
-    const now = today(), first = monday(addDays(now, -7)), last = addDays(monday(now), MAX_WEEKS * 7), l = all.filter(active);
+    const now = today(), first = monday(hide() ? now : addDays(now, -7)), last = addDays(monday(now), MAX_WEEKS * 7), l = all.filter(m => active(m) && !(hide() && over(slotOf(m))));
     if (!calWeek) { const next = l.find(m => m.dia >= now); calWeek = monday(next ? next.dia : now); }
     const n = diffDays(monday(now), calWeek) / 7, go = k => { calWeek = addDays(calWeek, k * 7); drawList(); };
     const cols = v.config.janelas.length <= 3 ? v.config.janelas : [{ de: '00:00', ate: '23:59' }], one = cols.length !== v.config.janelas.length;
     // Uma marcação feita com outras horas fica na coluna que mais se aproxima, com a hora escrita.
     const colOf = x => { const i = cols.findIndex(c => c.de < x.ate && c.ate > x.de); return i >= 0 ? i : Math.max(0, cols.filter(c => c.de <= x.de).length - 1); };
     const cell = (dia, i) => {
-      const here = l.filter(m => m.dia === dia && colOf({ de: m.hora, ate: m.ate }) === i), free = dia >= now && v.abertos.find(x => x.dia === dia && colOf(x) === i);
+      const here = l.filter(m => m.dia === dia && colOf({ de: m.hora, ate: m.ate }) === i), free = v.abertos.find(x => x.dia === dia && !over(x) && colOf(x) === i);
       return h('td', null, here.length ? here.map(m => h('button', { type: 'button', class: 'cal-v' + (m.estado === 'pedido' ? ' wait' : ''), dataset: { visita: m.id },
         'aria-label': `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}${m.estado === 'pedido' ? ', por aprovar' : ''}`,
         onClick: () => openVisit(m) },
       m.sugestao ? h('small', null, m.sugestao.ate ? `${m.sugestao.de} às ${m.sugestao.ate}` : `às ${m.sugestao.de}`) : one || cols[i].de !== m.hora || cols[i].ate !== m.ate ? h('small', null, `${m.hora} às ${m.ate}`) : null, m.nome, m.n > 1 && !(m.pessoas || []).length ? ` (${m.n})` : '')) : free ? h('span', { class: 'cal-free' }, one || free.de !== cols[i].de || free.ate !== cols[i].ate ? h('small', null, `${free.de} às ${free.ate}`) : null, 'Livre') : '');
     };
+    const days = Array.from({ length: 7 }, (_, i) => addDays(calWeek, i)).filter(d => !hide() || !dayOver(d));
     return [h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana anterior', disabled: calWeek <= first, html: icons.left, id: 'cal-prev', onClick: () => go(-1) }),
       h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', null, n === 0 ? 'Esta semana' : n === 1 ? 'Próxima semana' : n === -1 ? 'Semana passada' : `Daqui a ${n} semanas`), h('div', { class: 'small muted' }, `${fmtDate(calWeek, 'short').slice(0, 5)} a ${fmtDate(addDays(calWeek, 6), 'short').slice(0, 5)}`)),
       h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana seguinte', disabled: calWeek >= last, html: icons.right, id: 'cal-next', onClick: () => go(1) })),
-    h('table', { class: 'cal' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, h('span', { class: 'sr' }, 'Dia')), cols.map(c => h('th', { scope: 'col' }, one ? 'Visitas' : `${c.de} às ${c.ate}`)))),
-      h('tbody', null, Array.from({ length: 7 }, (_, i) => addDays(calWeek, i)).map(d => h('tr', { class: d === now ? 'now' : d < now ? 'past' : '' },
+    !days.length ? h('p', { class: 'muted' }, 'Os horários desta semana já passaram.') : h('table', { class: 'cal' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, h('span', { class: 'sr' }, 'Dia')), cols.map(c => h('th', { scope: 'col' }, one ? 'Visitas' : `${c.de} às ${c.ate}`)))),
+      h('tbody', null, days.map(d => h('tr', { class: d === now ? 'now' : d < now ? 'past' : '' },
         h('th', { scope: 'row', 'aria-label': fmtDate(d) }, h('span', null, fmtDate(d).slice(0, 3)), h('b', null, Number(d.slice(8)))), cols.map((_, i) => cell(d, i)))))),
-    h('p', { class: 'small muted' }, 'Toca num nome para veres os detalhes ou eliminares. A tracejado: pedidos por aprovar.')];
+    h('p', { class: 'small muted' }, 'Toca num nome para veres os detalhes ou eliminares. A tracejado: pedidos por aprovar.'), hideRow('cal-hide')];
   }
 
   function drawList() {
-    const now = today(), l = (v.marcacoes || []).filter(m => m.estado !== 'cancelada').sort(byTime), wait = pending();
-    const next = l.filter(m => m.dia >= now && m.estado !== 'pedido'), past = l.filter(m => m.dia < now).reverse();
+    const l = (v.marcacoes || []).filter(m => m.estado !== 'cancelada').sort(byTime), wait = pending();
+    const next = l.filter(m => !over(slotOf(m)) && m.estado !== 'pedido'), past = l.filter(m => over(slotOf(m)) && (m.dia < today() || m.estado !== 'pedido')).reverse();
     ask.replaceChildren(h('h2', null, 'Por aprovar'), ...(wait.length ? wait.map(card) : [h('p', { class: 'muted' }, 'Não tens pedidos por aprovar.')]));
     const mode = view(), pick = h('div', { class: 'seg', role: 'group', 'aria-label': 'Vista' }, [['calendario', 'Calendário'], ['lista', 'Lista']].map(([k, t]) =>
       h('button', { type: 'button', class: 'chip', id: 'vis-view-' + k, 'aria-pressed': String(k === mode), onClick: () => { setView(k); drawList(); } }, t)));
     if (mode === 'calendario') { list.replaceChildren(pick, ...calendar(l)); return; }
     list.replaceChildren(pick, h('h2', null, 'Próximas visitas'), ...(next.length ? [h('div', null, compact(next))] : [h('p', { class: 'muted' }, 'Ainda não há visitas marcadas.')]),
-      ...(past.length ? [h('h2', null, 'Últimos 7 dias'), h('div', null, compact(past))] : []));
+      ...(past.length && !hide() ? [h('h2', null, 'Já passaram'), h('div', null, compact(past))] : []), hideRow('list-hide'));
   }
 
   // ---- pessoas: um link para cada uma
@@ -282,7 +298,7 @@ export async function render(root, [param] = []) {
   const visitsIn = x => v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })).sort(byTime);
   /** Tudo o que se pode fazer num horário de um dia, menos abrir e fechar, que se faz na lista. */
   function openSlot(x) {
-    const who = visitsIn(x), own = ownOf(x), full = who.reduce((a, m) => a + m.n, 0) >= v.config.lugares, star = box(isSpecial(x));
+    const who = visitsIn(x), own = ownOf(x), full = who.reduce((a, m) => a + m.n, 0) >= v.config.lugares, star = box(isSpecial(x)), gone = over(x);
     star.id = 'vis-star';
     star.addEventListener('change', async () => {
       star.disabled = true;
@@ -295,30 +311,31 @@ export async function render(root, [param] = []) {
       h('p', null, dayLabel(x.dia), own ? h('span', { class: 'small muted sub' }, `Horas só deste dia. Habitual: ${own.base.de} às ${own.base.ate}`) : null),
       who.length ? h('div', null, who.map(m => h('button', { type: 'button', class: 'meal', onClick: then(() => openVisit(m)) }, h('span', { class: 'grow' }, h('b', null, m.nome),
         h('span', { class: 'small muted sub' }, [people(m.n), m.sugestao ? hint(m.sugestao) : '', m.estado === 'pedido' ? 'por aprovar' : ''].filter(Boolean).join(', '))), chev()))) : h('p', { class: 'muted' }, 'Sem marcações.'),
-      hasSpecial(v) ? h('div', null, tick(star, 'Horário especial'), h('p', { class: 'small muted' }, 'A vaga que sobrar continua a aparecer às outras pessoas, como "depende de validação".')) : null,
-      full ? h('p', { class: 'small muted' }, 'Não há mais lugares neste horário.') : h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: then(() => reserve(x)) }, 'Reservar lugar'),
-      hasHours(v) ? h('button', { type: 'button', class: 'btn btn-block slot-h', onClick: then(() => editHours(x)) }, 'Mudar horas só neste dia') : null) });
+      hasSpecial(v) && !gone ? h('div', null, tick(star, 'Horário especial'), h('p', { class: 'small muted' }, 'A vaga que sobrar continua a aparecer às outras pessoas, como "depende de validação".')) : null,
+      gone ? h('p', { class: 'small muted' }, 'Este horário já passou.') : full ? h('p', { class: 'small muted' }, 'Não há mais lugares neste horário.') : h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: then(() => reserve(x)) }, 'Reservar lugar'),
+      hasHours(v) && !gone ? h('button', { type: 'button', class: 'btn btn-block slot-h', onClick: then(() => editHours(x)) }, 'Mudar horas só neste dia') : null) });
   }
   function drawWeek() {
     const now = today(), first = monday(now), end = addDays(week, 6), n = diffDays(first, week) / 7, open = chosen();
-    const usual = dia => v.config.janelas.map(j => { const o = (v.horas || []).find(y => y.dia === dia && y.base.de === j.de && y.base.ate === j.ate) || j; return { dia, de: o.de, ate: o.ate }; });
     const slots = dia => { // os horários habituais e os que já estavam abertos com outras horas
       const l = usual(dia);
       for (const x of [...saved(), ...v.marcacoes.filter(active).map(m => ({ dia: m.dia, de: m.hora, ate: m.ate }))]) if (x.dia === dia && !l.some(y => slotKey(y) === slotKey(x))) l.push({ dia, de: x.de, ate: x.ate });
-      return l.sort((a, b) => a.de.localeCompare(b.de));
+      return l.filter(x => !hide() || !over(x)).sort((a, b) => a.de.localeCompare(b.de));
     };
-    const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => d >= now);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => !hide() || !dayOver(d));
+    const kept = saved().filter(over), ahead = d => usual(d).filter(x => !over(x) && !kept.some(y => clash(x, y))); // o que já passou não muda
     const set = l => { draft = l; drawWeek(); };
     const line = x => {
-      const on = open.some(y => slotKey(y) === slotKey(x)), own = ownOf(x), who = visitsIn(x), star = isSpecial(x);
+      const on = open.some(y => slotKey(y) === slotKey(x)), own = ownOf(x), who = visitsIn(x), star = isSpecial(x), gone = over(x);
       const b = box(on);
+      b.disabled = gone;
       b.setAttribute('aria-label', `Abrir ${fmtDate(x.dia)}, ${x.de} às ${x.ate}`);
       b.addEventListener('change', () => set(b.checked ? [...open.filter(y => !clash(y, x)), x] : open.filter(y => slotKey(y) !== slotKey(x))));
       const names = who.map(m => m.nome + (m.n > 1 && !(m.pessoas || []).length ? ` (${m.n})` : '') + (m.estado === 'pedido' ? ', por aprovar' : '')).join('; ');
-      return h('div', { class: 'slot-w' + (on ? '' : ' off'), dataset: { slot: x.dia + ' ' + x.de } }, h('label', { class: 'slot-c' }, b),
+      return h('div', { class: 'slot-w' + (on && !gone ? '' : ' off'), dataset: { slot: x.dia + ' ' + x.de } }, h('label', { class: 'slot-c' }, b),
         h('button', { type: 'button', class: 'slot-b', onClick: () => openSlot(x) }, h('span', { class: 'grow' },
           h('span', { class: 'slot-t' }, h('b', null, `${x.de} às ${x.ate}`), star ? h('span', { class: 'tag-s' }, 'Especial') : null),
-          h('span', { class: 'small sub' + (who.some(m => m.estado === 'pedido') ? ' wait' : who.length ? '' : ' muted') }, (on ? '' : who.length ? 'Fechado. ' : 'Fechado') + (names || (on ? 'Livre' : ''))),
+          h('span', { class: 'small sub' + (who.some(m => m.estado === 'pedido') ? ' wait' : who.length ? '' : ' muted') }, gone ? names || 'Sem visitas' : (on ? '' : who.length ? 'Fechado. ' : 'Fechado') + (names || (on ? 'Livre' : ''))),
           own ? h('span', { class: 'small muted sub' }, `Habitual: ${own.base.de} às ${own.base.ate}`) : null), chev()));
     };
     const dirtyWeek = changed();
@@ -327,15 +344,16 @@ export async function render(root, [param] = []) {
         h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', { id: 'vis-wname' }, n === 0 ? 'Esta semana' : n === 1 ? 'Próxima semana' : `Daqui a ${n} semanas`), h('div', { class: 'small muted' }, `${fmtDate(week, 'short').slice(0, 5)} a ${fmtDate(end, 'short').slice(0, 5)}`)),
         h('button', { type: 'button', class: 'btn', 'aria-label': 'Semana seguinte', disabled: n >= MAX_WEEKS, html: icons.right, id: 'vis-next', onClick: () => goWeek(1) })),
       h('p', { class: 'small muted' }, 'Marca os que queres abrir e guarda. Toca num horário para reservar ou mudar.'),
-      h('div', { class: 'two' }, h('button', { type: 'button', class: 'btn', id: 'vis-all', onClick: () => set(days.flatMap(usual)) }, 'Todos'),
-        h('button', { type: 'button', class: 'btn', id: 'vis-none', onClick: () => set([]) }, 'Nenhum')),
-      h('div', null, days.map(d => dayRow(d, slots(d).map(line)))),
+      h('div', { class: 'two' }, h('button', { type: 'button', class: 'btn', id: 'vis-all', onClick: () => set([...kept, ...days.flatMap(ahead)]) }, 'Todos'),
+        h('button', { type: 'button', class: 'btn', id: 'vis-none', onClick: () => set(kept) }, 'Nenhum')),
+      days.length ? h('div', null, days.map(d => dayRow(d, slots(d).map(line)))) : h('p', { class: 'muted' }, 'Os horários desta semana já passaram.'),
+      hideRow('vis-hide'),
       h('div', { class: 'save-bar', hidden: !dirtyWeek }, h('p', { class: 'small', role: 'status' }, 'Tens alterações por guardar'), btn('Guardar esta semana', async () => {
         const l = chosen(), lost = saved().filter(x => !l.some(y => slotKey(y) === slotKey(x)) && v.marcacoes.some(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate }))).length;
         v = await visits('semana', { inicio: week, fim: end, abertos: l });
         draft = null; draw();
         if (lost) toast('Guardado. As visitas já marcadas nos horários que fechaste mantêm-se: elimina-as em Marcações, se for preciso.', 'warn');
-        else toast(l.length ? 'Guardado. Os horários marcados estão abertos.' : 'Guardado. A semana está fechada.', 'ok');
+        else toast(l.some(x => !over(x)) ? 'Guardado. Os horários marcados estão abertos.' : 'Guardado. A semana está fechada.', 'ok');
       }, 'btn-primary btn-block', 'vis-wsave')));
   }
 
