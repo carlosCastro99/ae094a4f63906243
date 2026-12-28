@@ -1,8 +1,9 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
-import { getVisits, visits, linkOf, active, byTime } from '../core/visitas.js';
+import { getVisits, visits, linkOf, active, byTime, hasEntry, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
-import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural } from '../core/util.js';
+import { h, toast, sheet, confirmSheet, diffDays, today, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
+import { readEntryCode } from '../core/qr.js';
 import { icons } from '../core/icons.js';
 
 const STATE = { ok: 'Aprovada', pedido: 'Ficou por aprovar', desmarcada: 'Desmarcada pela pessoa' };
@@ -22,7 +23,7 @@ export async function render(root, [param] = []) {
   if (v.config && !v.convidados) v = { id: 'visitas' }; // cópia de uma versão anterior
   let gone = false, problem = '', old = false, dirty = false, week = monday(today()), draft = null, calWeek = null, detail = null, tab = ['pedidos', 'marcacoes', 'gestao'].includes(param) ? param : null;
   const note = h('div', { id: 'vis-note', role: 'status' }), tabs = h('div', { class: 'seg', id: 'vis-tabs', role: 'group', 'aria-label': 'Visitas' }), ask = h('section', { class: 'card stack', id: 'vis-ask' }), list = h('section', { class: 'card stack', id: 'vis-list' }), link = h('section', { class: 'card stack', id: 'vis-link' }),
-    agenda = h('section', { class: 'card stack', id: 'vis-week' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' });
+    agenda = h('section', { class: 'card stack', id: 'vis-week' }), entry = h('section', { class: 'card stack', id: 'vis-entry' }), conf = h('section', { class: 'card stack', id: 'vis-conf' }), help = h('section', { class: 'card stack-s', id: 'vis-help' });
   const { url, secret } = await getAuto();
 
   const btn = (label, fn, kind = '', id) => {
@@ -43,7 +44,7 @@ export async function render(root, [param] = []) {
     tabs.hidden = !ready;
     tabs.replaceChildren(...TABS.map(([k, l]) => h('button', { type: 'button', class: 'chip', id: 'vis-tab-' + k, 'aria-pressed': String(k === cur), onClick: () => { tab = k; show(); scrollTo(0, 0); } }, k === 'pedidos' && n ? `${l} (${n})` : l)));
     ask.hidden = !ready || cur !== 'pedidos'; list.hidden = !ready || cur !== 'marcacoes';
-    for (const s of [agenda, link, conf]) s.hidden = !ready || cur !== 'gestao';
+    for (const s of [agenda, link, entry, conf]) s.hidden = !ready || cur !== 'gestao' || (s === entry && !hasEntry(v));
   };
 
   // ---- pedidos e marcações
@@ -53,6 +54,23 @@ export async function render(root, [param] = []) {
       text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${gone ? 'Só sai da tua lista.' : m.reserva ? 'O lugar fica livre.' : 'O lugar fica livre. A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
     await act('eliminar', { id: m.id }, refuse ? 'Pedido recusado. Avisa a pessoa.' : gone || m.reserva ? 'Marcação eliminada' : 'Marcação eliminada. Avisa a pessoa.');
   };
+  // ---- aprovar e avisar a pessoa
+  const guestOf = m => v.convidados.find(x => x.id === m.convite);
+  const send = async text => {
+    if (!navigator.share) { toast(await copyText(text) ? 'Mensagem copiada' : 'Não foi possível copiar', 'ok'); return; }
+    try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+  };
+  const tell = async m => {
+    const g = guestOf(m), what = [v.qr ? 'o QR code para entrar' : '', v.config.regras ? 'as regras de entrada' : ''].filter(Boolean).join(' e ');
+    await send(`Olá, ${g.nome}. A tua visita está confirmada: ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${what ? `No teu link tens ${what}` : 'Vê os detalhes no teu link'}: ${await linkOf(g)}`);
+  };
+  async function approve(m) {
+    await act('mudar', { id: m.id, estado: 'ok' });
+    const n = v.marcacoes.find(x => x.id === m.id);
+    if (!n || !guestOf(n)) toast('Visita aprovada', 'ok');
+    else sheet({ title: 'Visita aprovada', closeLabel: 'Agora não', content: h('p', null, `${guestOf(n).nome} só vê a confirmação no link. Envia-lhe uma mensagem a avisar.`),
+      actions: [{ label: 'Enviar confirmação', kind: 'primary', onClick: () => tell(n) }] });
+  }
   // Só se diz de quem é o link quando a marcação está em nome de outra pessoa.
   const via = m => { const g = v.convidados.find(x => x.id === m.convite); return g && !m.nome.toLowerCase().includes(g.nome.toLowerCase()) ? g.nome : ''; };
   const card = m => h('div', { class: 'stack-s visit', dataset: { visita: m.id } },
@@ -60,8 +78,10 @@ export async function render(root, [param] = []) {
     arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
     via(m) ? h('div', { class: 'small muted' }, `Pelo link de ${via(m)}`) : null,
     m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
-    m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => act('mudar', { id: m.id, estado: 'ok' }, 'Visita aprovada'), 'btn-primary'), btn('Recusar', () => remove(m)))
-      : btn('Eliminar marcação', () => remove(m), 'btn-block'));
+    m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => approve(m), 'btn-primary'), btn('Recusar', () => remove(m)))
+      : null,
+    m.estado === 'ok' && m.dia >= today() && guestOf(m) ? btn('Enviar confirmação', () => tell(m), 'btn-block') : null,
+    m.estado === 'pedido' && m.dia >= today() ? null : btn('Eliminar marcação', () => remove(m), 'btn-block'));
   // ---- calendário: uma linha por dia, uma coluna por horário habitual
   let chosenView = null;
   const view = () => { if (!chosenView) { try { chosenView = localStorage.getItem('visitas-vista'); } catch { /* sem memória */ } } return chosenView === 'lista' ? 'lista' : 'calendario'; };
@@ -102,9 +122,7 @@ export async function render(root, [param] = []) {
 
   // ---- pessoas: um link para cada uma
   const share = async g => {
-    const text = `Olá, ${g.nome}. Marca aqui a tua visita. Este link é só teu: ${await linkOf(g)}`;
-    if (!navigator.share) { toast(await copyText(text) ? 'Mensagem copiada' : 'Não foi possível copiar', 'ok'); return; }
-    try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+    await send(`Olá, ${g.nome}. Marca aqui a tua visita. Este link é só teu: ${await linkOf(g)}`);
   };
   function guest(id) {
     const g = v.convidados.find(x => x.id === id);
@@ -206,6 +224,34 @@ export async function render(root, [param] = []) {
     agenda.querySelector('#vis-wsave').disabled = !dirtyWeek;
   }
 
+  // ---- QR code de entrada: o mesmo para todas as visitas
+  let code = null; // code: a imagem, quando já veio do script
+  function drawEntry() {
+    if (!hasEntry(v)) { entry.replaceChildren(); return; }
+    if (!v.qr) code = null;
+    const save = async (imagem, done) => { await act('qr', { imagem }, done); code = imagem || null; drawEntry(); };
+    const file = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'vis-qrfile', onChange: async () => {
+      const f = file.files[0]; file.value = '';
+      if (!f) return;
+      pick.disabled = true; pick.textContent = 'A ler a imagem';
+      try {
+        const r = await readEntryCode(f);
+        if (r.found || await new Promise(done => { let yes = false; sheet({ title: 'Não reconheci um QR code', closeLabel: null, onClose: () => done(yes),
+          content: h('div', { class: 'stack' }, h('img', { class: 'qr-img', src: r.image, alt: 'Imagem escolhida' }), h('p', null, 'Podes recortar a imagem à volta do código e escolhê-la outra vez, ou usá-la assim, se se ler bem.')),
+          actions: [{ label: 'Usar assim', onClick: () => { yes = true; } }, { label: 'Cancelar', kind: 'primary' }] }); })) await save(r.image, 'QR code guardado');
+      } catch (e) { console.warn(e); toast(errorText(e), 'danger'); }
+      drawEntry();
+    } });
+    const pick = h('button', { type: 'button', class: 'btn btn-block' + (v.qr ? '' : ' btn-primary'), id: 'vis-qrpick', onClick: () => file.click() }, v.qr ? 'Trocar QR code' : 'Escolher imagem do QR code');
+    entry.replaceChildren(h('h2', null, 'QR code de entrada'),
+      h('p', { class: 'small' }, v.qr ? 'Quem tem uma visita confirmada vê este código no link.' : 'Junta a imagem uma vez. Só a vê quem tem uma visita confirmada.'),
+      code ? h('img', { class: 'qr-img', src: code, alt: 'QR code de entrada' }) : v.qr ? btn('Ver QR code', async () => { code = await entryCode(); drawEntry(); }, 'btn-block', 'vis-qrsee') : '',
+      pick, file,
+      v.qr ? btn('Retirar QR code', async () => {
+        if (await confirmSheet({ title: 'Retirar o QR code?', text: 'Deixa de aparecer nos links. Quem já o guardou continua com a imagem.', ok: 'Retirar', danger: true })) await save('', 'QR code retirado');
+      }, 'btn-danger btn-block', 'vis-qrdel') : '');
+  }
+
   // ---- horários e regras
   function drawConf() {
     if (dirty) return; // não apagar o que se está a escrever
@@ -218,16 +264,18 @@ export async function render(root, [param] = []) {
     const choose = (id, value, values, label) => h('select', { id, value: String(value) }, values.map(n => h('option', { value: n }, label(n))));
     const seats = choose('vis-seats', c.lugares, [1, 2, 3, 4, 5, 6], people);
     const approve = box(c.aprovar), single = box(c.umaDeCada), text = h('textarea', { maxlength: '300', id: 'vis-text', value: c.nota, placeholder: 'Opcional' });
+    const rules = h('textarea', { maxlength: '1500', rows: '6', id: 'vis-rules', value: c.regras || '', placeholder: 'Opcional. Uma regra por linha.' });
     approve.id = 'vis-approve'; single.id = 'vis-single';
     conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
       h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats),
       tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
+      hasEntry(v) ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada'), rules, h('span', { class: 'hint' }, 'Aparecem antes de marcar e na visita marcada.')) : null,
       h('label', { class: 'field' }, h('span', null, 'Mensagem na página'), text, h('span', { class: 'hint' }, 'Quem tiver o link lê isto. Não escrevas dados de saúde.')),
       btn('Guardar regras', async () => {
         const j = c.janelas.slice().sort((a, b) => a.de < b.de ? -1 : 1);
         if (j.some(x => !x.de || !x.ate || x.de >= x.ate)) { toast('Cada horário precisa de um início e de um fim mais tarde.', 'warn'); return; }
         if (j.some((x, i) => i && x.de < j[i - 1].ate)) { toast('Há horários sobrepostos.', 'warn'); return; }
-        const msg = { janelas: j, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim() };
+        const msg = { janelas: j, lugares: Number(seats.value), umaDeCada: single.checked, aprovar: approve.checked, nota: text.value.trim(), ...(hasEntry(v) ? { regras: rules.value.trim() } : {}) };
         v = await visits('config', { config: msg }); dirty = false; toast('Guardado', 'ok'); draw();
       }, 'btn-primary btn-block', 'vis-save'));
   }
@@ -244,11 +292,13 @@ export async function render(root, [param] = []) {
     note.replaceChildren(...[msg ? h('p', { class: 'note warn' }, msg) : !ready ? h('p', { class: 'note' }, 'A ligar ao teu script do Google') : null,
       ready && !v.push ? h('p', { class: 'note warn' }, 'Para seres avisado de cada pedido, liga as notificações em ', h('a', { href: '#lembretes', style: { color: 'inherit' } }, 'Lembretes'), '.') : null].filter(Boolean));
     note.hidden = !note.childElementCount;
-    help.hidden = !old;
-    if (old) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
+    const behind = ready && !old && !hasEntry(v); // o script funciona, mas ainda não tem os QR codes nem as regras
+    if (behind) note.append(h('p', { class: 'note warn' }, 'Para juntares o QR code e as regras de entrada, atualiza o script do Google com os passos abaixo. O resto continua a funcionar.')); note.hidden = !note.childElementCount;
+    help.hidden = !old && !behind;
+    if (old || behind) help.replaceChildren(h('h2', null, 'Atualizar o script do Google'), steps());
     show();
     if (!ready || old) return;
-    drawList(); drawLink(); drawWeek(); drawConf();
+    drawList(); drawLink(); drawWeek(); drawEntry(); drawConf();
   }
   const refresh = async () => {
     try { v = await visits(); problem = ''; old = false; }
@@ -258,9 +308,9 @@ export async function render(root, [param] = []) {
   const onState = async () => { v = await getVisits(); if (!gone && !old && v.config) { drawList(); drawWeek(); show(); } }; // chegou algo com o ecrã aberto
 
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Visitas')),
-    h('div', { class: 'stack' }, tabs, note, help, ask, list, agenda, link, conf));
+    h('div', { class: 'stack' }, tabs, note, help, ask, list, agenda, link, entry, conf));
   if (!url || !secret) {
-    for (const s of [tabs, ask, list, agenda, link, conf, help]) s.hidden = true;
+    for (const s of [tabs, ask, list, agenda, link, entry, conf, help]) s.hidden = true;
     note.replaceChildren(h('p', { class: 'note warn' }, 'As marcações usam o teu script do Google. Liga primeiro o backup automático.'), h('a', { class: 'btn btn-block', href: '#backup', style: { marginTop: '14px' } }, 'Abrir o backup'));
     return;
   }

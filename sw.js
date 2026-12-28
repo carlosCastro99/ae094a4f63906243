@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '8d4e28f9', FILES = {
- "css/app.css": "d89dcb7172d37a03639d9866809d4d659eab5ce435fe493acc31f7cbfefa0a21",
+const VERSION = '1227fed2', FILES = {
+ "css/app.css": "08ff3f837425c2cb1dda91b2272d8cd29e8916efa5c9b12a2c3ac98f388af7be",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
- "drive/Code.gs": "d3497642d85481550543a71e7dde7bfe7a95ec22946c5d4afffaa297a7395300",
+ "drive/Code.gs": "6a357b7b52b4debe9f79921185be646b4f16478e11a3d4598ff057c7d2a72edc",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
@@ -25,11 +25,12 @@ const VERSION = '8d4e28f9', FILES = {
  "js/core/ocr.js": "360e45a61c40dda0a283eccb1b5a936ce55234479e4f65247b45b43b16443338",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
+ "js/core/qr.js": "cfae6a8422802c22ab16cb6c840a85fa3830b2c56c68ff36bc8bd499bdd96043",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/settings.js": "15404659885076a4927885b71134d91123f7ecadd6e8fd87fae7ad3abaf07c4c",
  "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
- "js/core/visitas.js": "620019686ea3fb0e761f2027c1f30aa492edcfce0be84b6db2899dabd046e4fc",
+ "js/core/visitas.js": "27f351486fb76f43f25eea1ed92ec19d08feb658b524471aec411ff8b24e2827",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
  "js/extra/common.js": "62d5c0605b8c7bf8921286cfe64d44068cc803671cbf0613e0c648d9cbd78050",
  "js/extra/index.js": "4cf821060443585f4b408ba505cb27b6374e511209bb554e00ce9fdd276e3c2c",
@@ -54,7 +55,7 @@ const VERSION = '8d4e28f9', FILES = {
  "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
  "js/views/mais.js": "331f47e7baa3e6fae15081e97fbee4dacf585b5054752df47c9efa53136a8931",
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
- "js/views/visitas.js": "8e307e34ac7793dae9cc6f0a21ca38c9a394d630c16dbe61e9563ab36442edf6",
+ "js/views/visitas.js": "31d113809b110096d113d77b0720b30a5037e5dc7480fa09ef09c2924ad4ae25",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",
@@ -75,7 +76,10 @@ const VERSION = '8d4e28f9', FILES = {
  "vendor/ocr/tesseract-core-simd-lstm.js": "e48e2f02ddae3716c8dd24bf41cd290d4efa96892d689cdc4013c2545d63f469",
  "vendor/ocr/tesseract-core-simd-lstm.wasm": "34e8d50cac216427d86bf397d610fdd9f49492539bbcdfbfccc4eda20c810bea",
  "vendor/ocr/tesseract.esm.min.js": "bc422741067054cecf2e299a66b32f90b13591f1bdbd42a72d627d165240e8d4",
- "vendor/ocr/worker.min.js": "f113187fae220d9f895d7bd28d2b94d7640261ae91031b0d6005c2773fcb9861"
+ "vendor/ocr/worker.min.js": "f113187fae220d9f895d7bd28d2b94d7640261ae91031b0d6005c2773fcb9861",
+ "vendor/qr/LICENSE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+ "vendor/qr/VERSION.txt": "adb6920e2eb1a3498d106e664c360da8d4baf88dd32ec8d165a9e9244b024848",
+ "vendor/qr/jsqr.esm.min.js": "25fa7c14bdac29e5b5350849f5a98517ea0bb74dc9f52e3c3a84b7f2e423d41d"
 };
 /* PRECACHE:END */
 const PREFIX = 'diario-pwa-', CACHE = PREFIX + VERSION; // só se apagam caches com este prefixo: a origem é partilhada

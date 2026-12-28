@@ -17,9 +17,11 @@ const MSG = {
 export const getVisits = async () => (await getKey('visitas')) || { id: 'visitas' };
 export const active = m => m.estado === 'ok' || m.estado === 'pedido';
 export const byTime = (a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora);
+/** O script já conhece o QR code e as regras de entrada? */
+export const hasEntry = v => !!v.config && v.config.regras !== undefined;
 export const linkOf = async guest => `${(await getAuto()).url}?v=${guest.codigo}`;
 
-/** acao: '', 'config', 'semana', 'reservar', 'pessoa', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */
+/** acao: '', 'config', 'semana', 'reservar', 'pessoa', 'qr', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */
 export async function visits(acao = '', msg = {}) {
   const { url } = await getAuto(), fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let a;
@@ -34,6 +36,9 @@ export async function visits(acao = '', msg = {}) {
   window.dispatchEvent(new CustomEvent('visitas:state'));
   return v;
 }
+
+/** A imagem do QR code de entrada, ou ''. Não fica guardada no telemóvel. */
+export const entryCode = async () => (await post({ acao: 'visitas-qr-ver' })).imagem;
 
 /** Ao abrir a app ou voltar a ela, só para quem já usa as visitas. */
 export async function syncVisits(force = false) {

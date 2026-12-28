@@ -6,7 +6,8 @@
  * - Lembretes: à hora marcada, pede à Apple que mostre uma notificação vazia no telemóvel. O texto é escolhido lá.
  *   Para isso pede mais duas permissões: ligar a serviços externos (só usa *.push.apple.com) e correr a horas certas.
  * - Visitas: serve uma página onde cada pessoa convidada, com um link só dela, marca visitas. Só mostra os horários
- *   livres e as visitas dessa pessoa, nunca as dos outros nem os backups.
+ *   livres e as visitas dessa pessoa, nunca as dos outros nem os backups. O QR code de entrada
+ *   só aparece a quem tem uma visita confirmada, e só até ao dia dela.
  * - Não há segredos neste ficheiro. O segredo é criado por setup() e fica nas propriedades do script.
  *
  * Correr setup() uma vez no editor e copiar o segredo que aparece no registo de execução.
@@ -228,9 +229,11 @@ function enviar_(p, c, agora) {
 // Cada pessoa convidada fica em 'p:<id>', com o código do link dela. Fica até o dono anular o link.
 // Funções sem _ no fim (visitas...) são as únicas que a página usa. Nenhuma devolve nomes de outras pessoas.
 var VISITAS_DIAS = 7, VISITAS_MAX = 200;
+// O QR code de entrada é o mesmo para todas as visitas: uma imagem pequena, guardada aos bocados em 'q:<bocado>' (cada propriedade leva 9 KB).
+var QR = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/]+={0,2}$/, QR_MAX = 27000, BOCADO = 9000;
 var DIA = /^\d{4}-\d{2}-\d{2}$/, CHAVE = /^[0-9a-f]{32}$/, ID = /^[0-9a-f]{8}$/, PESSOAS_MAX = 60;
 var VISITAS = { janelas: [{ de: '11:00', ate: '14:30' }, { de: '16:00', ate: '19:30' }], lugares: 2, umaDeCada: true, aprovar: true,
-  nota: '', url: '', fuso: 'Europe/Lisbon' };
+  nota: '', regras: '', url: '', fuso: 'Europe/Lisbon' };
 
 function doGet(e) {
   var q = (e && e.parameter) || {}, dados;
@@ -291,13 +294,29 @@ function visitasVer(codigo) {
   var c = config_(p), marc = marcacoes_(p), agora = agora_(c);
   var dias = horarios_(c, marc, abertos_(p), agora).map(function (d) { return { dia: d.dia, horas: d.horas.filter(function (h) { return h[2] > 0; }) }; }).filter(function (d) { return d.horas.length; });
   var minhas = marc.filter(function (m) { return m.convite === eu.id && m.estado !== 'desmarcada' && (m.dia > agora.dia || (m.dia === agora.dia && minutos_(m.ate) > agora.min)); })
-    .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(publica_);
-  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota });
+    .sort(function (a, b) { return a.dia + a.hora < b.dia + b.hora ? -1 : 1; }).map(function (m) { return publica_(m, p); });
+  return JSON.stringify({ ok: true, eu: eu.nome, dias: dias, minhas: minhas, lugares: c.lugares, umaDeCada: c.umaDeCada, aprovar: c.aprovar, nota: c.nota, regras: c.regras });
 }
 
-/** O que a pessoa pode ver da sua própria marcação. */
-function publica_(m) {
-  return { ok: true, id: m.id, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado };
+/** O que a pessoa pode ver da sua própria marcação. O QR code de entrada só sai daqui com a visita confirmada e ainda por acontecer. */
+function publica_(m, p) {
+  return { ok: true, id: m.id, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado,
+    qr: m.estado === 'ok' && m.dia >= agora_(config_(p)).dia ? lerQr_(p) : '' };
+}
+
+function lerQr_(p) {
+  var t = '';
+  for (var k = 0, b; (b = p.getProperty('q:' + k)); k++) t += b;
+  return QR.test(t) ? t : '';
+}
+/** Troca o QR code de entrada. Vazio: retira-o. */
+function guardarQr_(p, t) {
+  if (t !== '' && (typeof t !== 'string' || t.length > QR_MAX || !QR.test(t))) return 'formato';
+  p.getKeys().forEach(function (k) { if (k.indexOf('q:') === 0) p.deleteProperty(k); });
+  var novas = {};
+  for (var k = 0; k * BOCADO < t.length; k++) novas['q:' + k] = t.slice(k * BOCADO, (k + 1) * BOCADO);
+  if (t) p.setProperties(novas);
+  return null;
 }
 
 /** 'Ana', 'Ana e Rui', 'Ana, Rui e Eva'. */
@@ -326,7 +345,7 @@ function visitasMarcar(codigo, pedido) {
   if (!certo || !CHAVE.test(q.chave) || !DIA.test(q.dia) || !HORA.test(q.hora)) return JSON.stringify({ ok: false, error: 'formato' });
   var r = comTranca_(function () {
     var c = config_(p), antes = marcacoes_(p).filter(function (m) { return m.convite === eu.id && m.chave === q.chave; })[0];
-    if (antes) return publica_(antes);
+    if (antes) return publica_(antes, p);
     limparVisitas_(p, c);
     var marc = marcacoes_(p);
     if (marc.length >= VISITAS_MAX) return { ok: false, error: 'cheio' };
@@ -338,7 +357,7 @@ function visitasMarcar(codigo, pedido) {
     p.setProperty('v:' + m.id, JSON.stringify(m));
     guardarAviso_(p, m.estado === 'pedido' ? 'pedido' : 'nova', m);
     nova = true;
-    return publica_(m);
+    return publica_(m, p);
   });
   if (nova) avisar_(p);
   return JSON.stringify(r);
@@ -356,7 +375,7 @@ function visitasDesmarcar(codigo, id) {
       guardarAviso_(p, 'desmarcada', m);
       mudou = true;
     }
-    return publica_(m);
+    return publica_(m, p);
   });
   if (mudou) avisar_(p);
   return JSON.stringify(r);
@@ -389,6 +408,7 @@ function visitas_(m, p) {
       return { ok: true, avisos: l };
     });
   }
+  if (m.acao === 'visitas-qr-ver') return { ok: true, imagem: lerQr_(p) };
   return comTranca_(function () {
     var c = config_(p), erro = null;
     if (URL_APP.test(m.url) && FUSO.test(m.fuso) && (m.url !== c.url || m.fuso !== c.fuso)) { c.url = m.url; c.fuso = m.fuso; p.setProperty('visitas', JSON.stringify(c)); }
@@ -397,6 +417,7 @@ function visitas_(m, p) {
     else if (m.acao === 'visitas-semana') erro = guardarSemana_(p, c, m);
     else if (m.acao === 'visitas-reservar') erro = reservar_(p, c, m);
     else if (m.acao === 'visitas-pessoa') erro = pessoa_(p, m);
+    else if (m.acao === 'visitas-qr') erro = guardarQr_(p, m.imagem);
     else if (m.acao === 'visitas-mudar') {
       var v = JSON.parse((ID.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
       if (!v) erro = 'desapareceu';
@@ -410,7 +431,7 @@ function visitas_(m, p) {
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'),
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
       marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '' }; }) };
   });
 }
@@ -476,10 +497,10 @@ function reservar_(p, c, m) {
 
 function guardarConfig_(p, c, n) {
   if (!n || typeof n !== 'object') return 'formato';
-  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
+  ['janelas', 'lugares', 'umaDeCada', 'aprovar', 'nota', 'regras'].forEach(function (k) { if (n[k] !== undefined) c[k] = n[k]; });
   var certo = Array.isArray(c.janelas) && c.janelas.length > 0 && c.janelas.length <= 6 && semSobrepor_(c.janelas) &&
     c.lugares >= 1 && c.lugares <= 10 && c.lugares % 1 === 0 && typeof c.umaDeCada === 'boolean' && typeof c.aprovar === 'boolean' &&
-    typeof c.nota === 'string' && c.nota.length <= 300;
+    typeof c.nota === 'string' && c.nota.length <= 300 && typeof c.regras === 'string' && c.regras.length <= 1500;
   if (!certo) return 'formato';
   c.janelas = c.janelas.map(function (j) { return { de: j.de, ate: j.ate }; }).sort(function (a, b) { return a.de < b.de ? -1 : 1; });
   p.setProperty('visitas', JSON.stringify(c));
@@ -551,6 +572,8 @@ select{padding-right:42px;background-repeat:no-repeat;background-position:right 
 .who li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
 .who b{min-width:0}
 .who span{flex:none;color:var(--muted)}
+.regras{white-space:pre-line}
+.qr{display:block;width:100%;max-width:340px;margin:0 auto;background:#fff;border-radius:16px;padding:14px}
 @media (max-width:340px){.slot .p{display:none}}
 </style>
 </head>
@@ -613,6 +636,11 @@ function minhasVisitas(l) {
     return el('button', { type: 'button', 'class': 'slot', onclick: function () { minha(x, true); } }, ic('ic', I[x.estado]),
       el('div', { 'class': 'g' }, el('b', null, maiuscula(longa(x.dia))), el('span', null, 'Das ' + x.hora + ' às ' + x.ate), el('span', null, E[x.estado])));
   })));
+}
+function regras(titulo) { return estado && estado.regras ? el('section', { id: 'regras' }, el('h2', null, titulo), el('p', { 'class': 'regras' }, estado.regras)) : ''; }
+function entrada(x) {
+  return x.qr ? el('section', { id: 'entrada' }, el('h2', null, 'QR code para entrar'), el('img', { 'class': 'qr', src: x.qr, alt: 'QR code para entrar' }),
+    el('p', { 'class': 'muted' }, 'Mostra-o à entrada. Faz já uma captura de ecrã, para o teres se ficares sem rede. Não o partilhes.')) : '';
 }
 function voltar() {
   mostrar(el('section', { role: 'status' }, el('p', null, 'A abrir os horários')));
@@ -701,7 +729,8 @@ function formulario(r, livres) {
       chamar('visitasVer', [codigo], function (y) { if (y.ok) { estado = y; escolher(erro(x.error)); scrollTo(0, 0); } else falha(y.error); });
     });
   } }, r.aprovar ? 'Pedir visita' : 'Marcar visita');
-  return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos, e, b,
+  return el('section', { id: 'dados' }, el('h2', null, 'Quem vem?'), livres > 1 ? escolha : '', campos,
+    r.regras ? el('div', { 'class': 'note' }, el('b', null, 'Regras de entrada'), el('div', { 'class': 'regras' }, r.regras)) : '', e, b,
     el('p', { 'class': 'muted' }, 'Os nomes desta marcação só são vistos por quem vais visitar e são apagados uma semana depois da visita.'));
 }
 function minha(x, agora) {
@@ -721,6 +750,7 @@ function minha(x, agora) {
   (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, 'chega às ' + q.chegada) : '')); });
   mostrar(
     el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, 'Das ' + x.hora + ' às ' + x.ate)), lista),
+    entrada(x), ativa ? regras('Regras de entrada') : '',
     ativa ? el('p', { 'class': 'note' }, (x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.') : '',
     el('button', { type: 'button', id: 'voltar', onclick: voltar }, 'Ver as minhas visitas e os horários livres'),
     ativa ? el('div', null, e, b) : '');

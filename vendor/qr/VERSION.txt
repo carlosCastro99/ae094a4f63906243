@@ -1,0 +1,1 @@
+jsqr.esm.min.js: npm jsqr 1.4.0 (Apache-2.0), dist/jsQR.js convertido em módulo e minificado com esbuild
