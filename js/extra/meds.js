@@ -1,7 +1,7 @@
 import { all, get, byDate, put, del, update, uuid } from '../core/db.js';
 import { nowTime, confirmSheet, zoom } from '../core/util.js';
 import { h, sheet, toast, fmtDate, today, btn, field, chip, dayNav, autosaver, scale, onChange, guard } from './common.js';
-import { photoButton, savePhoto, dropPhoto, photoUrls, thumb, sameMed, aiCard, identifySheet } from './medfoto.js';
+import { photoButton, savePhoto, dropPhoto, photoUrls, thumb, sameMed, identifySheet } from './medfoto.js';
 
 const byTime = (a, b) => (a.time || '').localeCompare(b.time || '');
 
@@ -11,7 +11,6 @@ export function render(root) {
   const draw = async () => {
     const my = ++seq;
     const [meds, doses] = await Promise.all([all('meds'), byDate('doses', date)]);
-    const ai = await aiCard(draw);
     await urls.load(meds.filter((m) => m.active !== false).map((m) => m.photoId));
     if (!alive) { urls.free(); return; }
     if (my !== seq) return;
@@ -54,7 +53,6 @@ export function render(root) {
         h('div', { class: 'stack-s' }, active.map((m) => btn(m.name, () => editMed(m, draw), 'block x-left')))),
       off.length > 0 && h('details', { class: 'card x-details' }, h('summary', null, `Fora da lista (${off.length})`),
         h('div', { class: 'stack-s' }, off.map((m) => btn(m.name || 'Sem nome', () => editMed(m, draw), 'block x-left')))),
-      ai,
       h('p', { class: 'muted small' }, 'Isto só regista o que tomaste. A app não avisa das horas nem confirma doses: segue sempre a prescrição.')));
   };
 

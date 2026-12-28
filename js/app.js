@@ -109,7 +109,7 @@ async function drawUpdate() {
     upd.replaceChildren(h('span', { class: 'grow' }, 'Há uma versão nova'), h('button', { type: 'button', class: 'btn-text', onClick: () => { upd.hidden = true; } }, 'Depois'), h('button', { type: 'button', class: 'btn-text', id: 'upd-now', onClick: offline.applyUpdate }, 'Atualizar'));
   }
   const r = await offline.readiness();
-  if (r.state === 'broken') showError(`Faltam ${r.missing.length} ficheiros da app neste telemóvel. Os teus dados estão intactos. Faz já um backup e vê Definições.`);
+  if (r.state === 'broken') showError(`Faltam ${r.missing.length} ficheiros da app neste telemóvel. Os teus dados estão intactos. Faz já um backup e vê Definições, separador App.`);
 }
 window.addEventListener('offline:state', drawUpdate);
 
