@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '31a2415b', FILES = {
- "css/app.css": "7fa3a08bd56d332ce3d6fcf24ee2be4686c1d5de5769a2f54e87594f4973b297",
+const VERSION = '2d8f97a4', FILES = {
+ "css/app.css": "95566531129f103533890a644b76980ef64a92bb4789d51e0766d64e0c2f1d65",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "2c3073d73639476b7cefebe1e022de2f2c0aa018ef542b02704716e4c8c82538",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
@@ -48,7 +48,7 @@ const VERSION = '31a2415b', FILES = {
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "238a186046e200f8a6e6c17363c73c3403f61ea9e291063de89b651781fa6641",
+ "js/views/foto.js": "d6890af466d5d0880b551e8b350c1282f955ddc6fb355b35feb3cc71bac692e0",
  "js/views/hoje.js": "8a3884d979ea5ef82ed9aac36e9751014596a9f93a32afa7a7b673fe7af3e854",
  "js/views/ia.js": "4665efdcafea519c2339fc6681f7c47cebf29f6393833e8db16fabb5b24999ae",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
@@ -57,6 +57,7 @@ const VERSION = '31a2415b', FILES = {
  "js/views/tempo.js": "6555af49c9cf01f1c70802d651c8e948306dae43d9140db5886cb6e01ec70e71",
  "js/views/visitas.js": "6a0710fa223beea1a4f86688fd8916210001ec8a3122e00bb7c3ffa8c0ab7ef6",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
+ "media/flash.mp4": "11ca928aa044f507dd6f72688807984e53257c56c50f4e6e5adeace06defdcff",
  "vendor/face/LICENSE": "9a3442b79acaf4fbc7c2e07b7e2d8f84af9bb3871bf08a69d80304ab00640e9a",
  "vendor/face/LICENSE-tensorflowjs.txt": "59efee828176210f62a291fbeb721aea8f82f9ad972dcb374c53a2de3e55ae57",
  "vendor/face/VERSION.txt": "f9ae4dcade3ed2e517e364bbc53b87d4f15c7e0e61d611e332c85fe949e1fcc0",

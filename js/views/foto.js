@@ -60,11 +60,22 @@ async function camera(root) {
   const shutter = h('button', { type: 'button', class: 'shutter', id: 'shutter', 'aria-label': 'Tirar foto', disabled: true, onClick: () => snap() });
   const timerBtn = h('button', { type: 'button', class: 'chip', id: 'timer', onClick: () => { timer = timer === 0 ? 3 : timer === 3 ? 10 : 0; pref.set('timer', timer); drawTimer(); } });
   const drawTimer = () => { timerBtn.textContent = timer ? `Espera ${timer} s` : 'Sem espera'; timerBtn.setAttribute('aria-label', 'Temporizador: ' + timerBtn.textContent); };
-  // A câmara da frente não tem luz: o ecrã todo branco ilumina o rosto. Uma app web não consegue subir o brilho do ecrã.
-  const light = h('div', { class: 'flash', id: 'flash-light', hidden: true, onClick: () => endCount() }, 'Olha para a câmara');
+  // A câmara da frente não tem luz: o ecrã todo branco ilumina o rosto. Uma app web não consegue mudar o brilho do iPhone,
+  // mas um vídeo HDR branco é mostrado acima do brilho escolhido, e o ecrã volta ao normal quando ele sai.
+  // Sem HDR (modo de poupança de energia, ecrãs antigos) fica o branco normal.
+  const lamp = h('video', { playsinline: true, muted: true, loop: true, 'aria-hidden': 'true' });
+  const light = h('div', { class: 'flash', id: 'flash-light', hidden: true, onClick: () => endCount() }, lamp, h('span', null, 'Olha para a câmara'));
+  let lampLoad = null;
+  // Como blob: o iOS só lê vídeo por partes, e o service worker entrega o ficheiro inteiro.
+  const loadLamp = () => { lampLoad ??= fetch('./media/flash.mp4').then(r => { if (!r.ok) throw new Error('luz ' + r.status); return r.arrayBuffer(); })
+    .then(b => { if (!gone) { lamp.src = url(new Blob([b], { type: 'video/mp4' })); lamp.load(); } }).catch(e => { lampLoad = null; console.warn(e); }); };
+  /** warm: um ponto de 2 px durante a espera, para o ecrã já ir em HDR quando a luz abrir. */
+  const showLight = warm => { light.classList.toggle('warm', warm); light.hidden = false; if (lamp.src) lamp.play().catch(e => console.warn('luz HDR', e)); };
   const flashBtn = h('button', { type: 'button', class: 'chip', id: 'flash', onClick: () => { flash = !flash; pref.set('flash', flash ? '1' : '0'); drawFlash(); } });
-  const flashTip = h('p', { class: 'small muted', id: 'flash-tip' }, 'O ecrã fica branco por um instante. Para ter mais luz, sobe antes o brilho do iPhone.');
-  const drawFlash = () => { flashBtn.textContent = flash ? 'Com flash' : 'Sem flash'; flashBtn.setAttribute('aria-pressed', String(flash)); flashBtn.setAttribute('aria-label', 'Flash frontal'); flashTip.hidden = !flash; };
+  const flashTip = h('div', { class: 'stack-s', id: 'flash-tip' },
+    h('p', { class: 'small muted' }, 'O ecrã fica branco 2 segundos, com mais brilho se o iPhone deixar. O modo de poupança de energia enfraquece a luz.'),
+    h('button', { type: 'button', class: 'btn btn-block', id: 'native-cam', onClick: () => native() }, ico('camera'), 'Usar a câmara do iPhone'));
+  const drawFlash = () => { flashBtn.textContent = flash ? 'Com flash' : 'Sem flash'; flashBtn.setAttribute('aria-pressed', String(flash)); flashBtn.setAttribute('aria-label', 'Flash frontal'); flashTip.hidden = !flash; if (flash) loadLamp(); };
   const range = h('input', { type: 'range', min: 0, max: 80, step: 5, 'aria-label': 'Opacidade da foto sobreposta', onInput: () => { ghost.style.opacity = range.value / 100; pref.set('opacity', range.value); } });
   range.value = pref.get('opacity', 40);
   const refBox = h('div');
@@ -87,8 +98,9 @@ async function camera(root) {
     try { showReview(await resizeImage(f, 1600, 0.9)); } catch (e) { toast(errorText(e), 'danger'); }
     file.value = '';
   } });
+  file.addEventListener('cancel', () => start());
 
-  const endCount = () => { clearInterval(counting); clearTimeout(flashing); counting = flashing = null; count.hidden = light.hidden = true; shutter.setAttribute('aria-label', 'Tirar foto'); };
+  const endCount = () => { clearInterval(counting); clearTimeout(flashing); counting = flashing = null; count.hidden = light.hidden = true; lamp.pause(); shutter.setAttribute('aria-label', 'Tirar foto'); };
   function stop() {
     endCount();
     if (stream) stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
@@ -114,9 +126,16 @@ async function camera(root) {
       h('button', { type: 'button', class: 'btn', id: 'cam-file', onClick: () => file.click() }, 'Usar a câmara do iPhone'),
       h('button', { type: 'button', class: 'btn', onClick: start }, 'Tentar outra vez')));
   }
+  /** Câmara do próprio iPhone: tem o flash frontal do sistema, mas não as guias nem a foto anterior. */
+  function native() {
+    stop(); msg.hidden = false;
+    msg.replaceChildren(h('button', { type: 'button', class: 'btn', id: 'cam-back', onClick: start }, 'Voltar à câmara da app'));
+    file.click();
+  }
   function snap() {
     if (counting || flashing) return endCount(); // segundo toque cancela
     if (!timer) return fire();
+    if (flash) showLight(true);
     let n = timer; count.hidden = false; count.textContent = n; shutter.setAttribute('aria-label', 'Cancelar');
     counting = setInterval(() => {
       if (--n > 0) { count.textContent = n; return; }
@@ -125,9 +144,9 @@ async function camera(root) {
   }
   function fire() {
     if (!flash) return capture();
-    light.hidden = false; shutter.setAttribute('aria-label', 'Cancelar');
-    // O segundo de espera deixa a câmara acertar a exposição e a cor com a luz nova. A imagem é lida antes de a luz se apagar.
-    flashing = setTimeout(() => { capture(); endCount(); }, 1000);
+    showLight(false); shutter.setAttribute('aria-label', 'Cancelar');
+    // A espera dá tempo ao ecrã para chegar ao máximo e à câmara para acertar a exposição e a cor com a luz nova. A imagem é lida antes de a luz se apagar.
+    flashing = setTimeout(() => { capture(); endCount(); }, lamp.readyState >= 2 && !lamp.error ? 2000 : 1000);
   }
   async function capture() {
     try {
