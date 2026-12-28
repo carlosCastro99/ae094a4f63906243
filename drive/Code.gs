@@ -416,6 +416,7 @@ function visitas_(m, p) {
     nomesAntigos_(p);
     if (m.acao === 'visitas-config') erro = guardarConfig_(p, c, m.config);
     else if (m.acao === 'visitas-semana') erro = guardarSemana_(p, c, m);
+    else if (m.acao === 'visitas-horas') erro = mudarHoras_(p, c, m);
     else if (m.acao === 'visitas-reservar') erro = reservar_(p, c, m);
     else if (m.acao === 'visitas-pessoa') erro = pessoa_(p, m);
     else if (m.acao === 'visitas-qr') erro = guardarQr_(p, m.imagem);
@@ -432,7 +433,7 @@ function visitas_(m, p) {
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
       marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '' }; }) };
   });
 }
@@ -453,6 +454,34 @@ function guardarSemana_(p, c, m) {
     .concat(m.abertos.map(function (x) { return { dia: x.dia, de: x.de, ate: x.ate }; }));
   if (l.length > 150) return 'cheio';
   p.setProperty('v-abertos', JSON.stringify(l));
+  return null;
+}
+
+/** Horários habituais com outras horas num só dia: [{dia, base: {de, ate}, de, ate}]. */
+function horasDoDia_(p) { return JSON.parse(p.getProperty('v-horas') || '[]'); }
+/** Muda o início e o fim de um horário só num dia. As marcações desse horário passam para as horas novas. */
+function mudarHoras_(p, c, m) {
+  var n = m.novo, hoje = agora_(c).dia;
+  if (!DIA.test(m.dia) || m.dia < hoje || !semSobrepor_([m]) || !n || !semSobrepor_([n])) return 'formato';
+  var este = function (x) { return x.dia === m.dia && x.de === m.de && x.ate === m.ate; };
+  var choca = function (de, ate) { return de < n.ate && ate > n.de; };
+  var abertos = abertos_(p), marc = marcacoes_(p).filter(function (x) { return ativa_(x) && x.dia === m.dia; });
+  var minhas = marc.filter(function (x) { return x.hora === m.de && x.ate === m.ate; });
+  if (abertos.some(function (x) { return x.dia === m.dia && !este(x) && choca(x.de, x.ate); })) return 'sobreposto';
+  // Uma marcação que já ocupava parte deste horário pode continuar a fazê-lo; as dos outros horários não podem passar a sobrepor-se.
+  if (marc.some(function (x) { return minhas.indexOf(x) < 0 && choca(x.hora, x.ate) && !(x.hora < m.ate && x.ate > m.de); })) return 'sobreposto';
+  var l = horasDoDia_(p).filter(function (x) { return x.dia >= hoje; }), antes = l.filter(este)[0], base = antes ? antes.base : { de: m.de, ate: m.ate };
+  l = l.filter(function (x) { return !este(x); });
+  var habitual = c.janelas.some(function (j) { return j.de === base.de && j.ate === base.ate; });
+  if (habitual && (base.de !== n.de || base.ate !== n.ate)) l.push({ dia: m.dia, base: base, de: n.de, ate: n.ate });
+  if (l.length > 60) return 'cheio';
+  var novas = { 'v-horas': JSON.stringify(l), 'v-abertos': JSON.stringify(abertos.map(function (x) { return este(x) ? { dia: x.dia, de: n.de, ate: n.ate } : x; })) };
+  minhas.forEach(function (x) {
+    x.hora = n.de; x.ate = n.ate;
+    (x.pessoas || []).forEach(function (q) { if (q.chegada && (q.chegada < n.de || q.chegada >= n.ate)) q.chegada = ''; });
+    novas['v:' + x.id] = JSON.stringify(x);
+  });
+  p.setProperties(novas); // tudo de uma vez, para o horário e as marcações nunca ficarem com horas diferentes
   return null;
 }
 

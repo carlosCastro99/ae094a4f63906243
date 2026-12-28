@@ -11,6 +11,7 @@ const MSG = {
   repetido: 'Já há uma pessoa com esse nome. Junta o apelido, por exemplo.',
   sempessoa: 'O link dessa pessoa já tinha sido anulado.',
   muitos: 'Já tens 60 pessoas. Anula primeiro o link de alguém.',
+  sobreposto: 'Essas horas sobrepõem-se a outro horário aberto ou com marcações nesse dia.',
   semlugar: 'Já não há lugares suficientes nesse horário.',
   formato: 'O script não aceitou estes dados. Confirma os horários.'
 };
@@ -19,11 +20,13 @@ export const active = m => m.estado === 'ok' || m.estado === 'pedido';
 export const byTime = (a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora);
 /** O script já conhece o QR code e as regras de entrada? */
 export const hasEntry = v => !!v.config && v.config.regras !== undefined;
+/** O script já sabe mudar as horas de um só dia? */
+export const hasHours = v => Array.isArray(v.horas);
 /** O script já conhece a versão inglesa? */
 export const hasEnglish = v => !!v.config && v.config.regrasEn !== undefined;
 export const linkOf = async guest => `${(await getAuto()).url}?v=${guest.codigo}`;
 
-/** acao: '', 'config', 'semana', 'reservar', 'pessoa', 'qr', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */
+/** acao: '', 'config', 'semana', 'horas', 'reservar', 'pessoa', 'qr', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */
 export async function visits(acao = '', msg = {}) {
   const { url } = await getAuto(), fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let a;
