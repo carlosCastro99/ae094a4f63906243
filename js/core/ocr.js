@@ -123,7 +123,7 @@ export function spots(lines, max = 40) {
   return out;
 }
 
-/** Lê a foto toda. -> {names, doses}, cada um com o texto e o sítio. onProgress recebe de 0 a 1. */
+/** Lê a foto toda. -> {names, doses, W, H, reads}: nomes e dosagens com o texto e o sítio, numa foto de W por H. onProgress recebe de 0 a 1. */
 export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
   const url = URL.createObjectURL(blob), img = new Image(), canvas = document.createElement('canvas'), workers = [], ready = new Map();
   try {
@@ -163,12 +163,19 @@ export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
       scan.push({ ...SCAN, a, x: W / 2, y: H / 2, w: W * c + H * s, h: W * s + H * c });
     }
     const first = await run(scan, 0, 0.6);
-    const close = spots(first).flatMap(o => {
+    const places = spots(first), close = places.flatMap(o => {
       const w = Math.max(o.w * 3, o.h * 26), h = o.h * 14, zoom = Math.min(4, Math.max(1, 38 / o.h), 2000 / w);
       return CLOSE.map(c => ({ ...c, x: o.x, y: o.y, w, h, zoom, a: o.a + c.tilt * Math.PI / 180 }));
     });
-    const second = await run(close, 0.6, 1);
-    return labels([...first, ...second]);
+    const second = await run(close, 0.6, 0.93);
+    let lines = [...first, ...second], got = labels(lines);
+    // 3.ª volta: onde se leu uma dosagem mas o nome ao lado ficou mal lido, lê-se outra vez essa etiqueta, com mais ampliação.
+    const weak = got.doses.filter(d => /\d (mg|mcg|µg|g)/i.test(d.text) && !got.names.some(n => n.conf >= 85 && match([n], [d]).doses[0])).slice(0, 8);
+    if (weak.length) {
+      const again = await run(weak.flatMap(o => [...CLOSE, { mode: 'gray', flat: false, threshold: '0', tilt: 1.5 }].map(c => { const w = o.h * 26; return { ...c, x: o.x, y: o.y, w, h: o.h * 12, zoom: Math.min(5, 52 / o.h, 2000 / w), a: o.a + c.tilt * Math.PI / 180 }; })), 0.93, 1);
+      lines = [...lines, ...again]; got = labels(lines);
+    }
+    return { ...got, W, H, reads: { scan: first.length, spots: places.length, again: weak.length } };
   } finally {
     for (const c of [canvas, ...ready.values()]) c.width = c.height = 0;
     URL.revokeObjectURL(url);
