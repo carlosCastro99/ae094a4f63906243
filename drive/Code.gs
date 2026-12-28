@@ -223,7 +223,8 @@ function enviar_(p, c, agora) {
 }
 
 // ---- visitas
-// Cada horário (janela) é um só bloco: quem marca ocupa um lugar nele, e as pessoas combinam entre si quem entra e quando.
+// Cada horário (janela) é um só bloco e aceita uma só marcação pelos links: quem marca traz logo as pessoas que vierem consigo.
+// Só o dono pode juntar outra reserva ao mesmo horário, enquanto houver lugares.
 // Só se podem marcar os horários que o dono abriu ('v-abertos'). Reservar um lugar pela app não precisa de o horário estar aberto.
 // Cada marcação fica numa propriedade 'v:<id>'. Os dados de quem visita apagam-se VISITAS_DIAS dias depois da visita.
 // Cada pessoa convidada fica em 'p:<id>', com o código do link dela. Fica até o dono anular o link.
@@ -271,23 +272,25 @@ function mesmoNome_(a, b) { return a.toLowerCase() === b.toLowerCase(); }
 function ativa_(m) { return m.estado === 'ok' || m.estado === 'pedido'; }
 
 function abertos_(p) { return JSON.parse(p.getProperty('v-abertos') || '[]'); }
-/** Horários abertos, com os lugares que sobram: [{dia, horas: [[de, ate, livres], ...]}]. O de hoje conta até acabar. */
+/** Horários abertos, com as pessoas que ainda se podem marcar (0 se já houver marcação): [{dia, horas: [[de, ate, livres], ...]}]. O de hoje conta até acabar. */
 function horarios_(c, marc, abertos, agora) {
   var out = [];
   abertos.filter(function (x) { return x.dia > agora.dia || (x.dia === agora.dia && minutos_(x.ate) > agora.min); })
     .sort(function (a, b) { return a.dia + a.de < b.dia + b.de ? -1 : 1; }).forEach(function (x) {
       if (!out.length || out[out.length - 1].dia !== x.dia) out.push({ dia: x.dia, horas: [] });
-      out[out.length - 1].horas.push([x.de, x.ate, livres_(c, marc, x)]);
+      out[out.length - 1].horas.push([x.de, x.ate, marc.some(function (m) { return ocupa_(m, x); }) ? 0 : c.lugares]);
     });
   return out;
 }
+function ocupa_(m, x) { return ativa_(m) && m.dia === x.dia && m.hora < x.ate && m.ate > x.de; }
+/** Lugares que sobram para o dono reservar. */
 function livres_(c, marc, x) {
   var n = c.lugares;
-  marc.forEach(function (m) { if (ativa_(m) && m.dia === x.dia && m.hora < x.ate && m.ate > x.de) n -= m.n; });
+  marc.forEach(function (m) { if (ocupa_(m, x)) n -= m.n; });
   return Math.max(0, n);
 }
 
-/** Horários com lugar e as visitas de quem abriu o seu link. Os horários cheios não saem daqui. */
+/** Horários sem marcação e as visitas de quem abriu o seu link. Os horários já marcados não saem daqui. */
 function visitasVer(codigo) {
   var p = PropertiesService.getScriptProperties(), eu = quem_(p, codigo);
   if (!eu) return JSON.stringify({ ok: false, error: 'link' });
@@ -629,7 +632,7 @@ var NOMES = {
 };
 var ERR = {
   link: ['Este link já não está ativo. Pede um novo a quem to enviou.', 'This link is no longer active. Ask the person who sent it to you for a new one.'],
-  cheio: ['Esse horário acabou de ficar sem lugar. Escolhe outro.', 'That time has just been taken. Please choose another one.'],
+  cheio: ['Esse horário acabou de ser marcado por outra pessoa. Escolhe outro.', 'Someone else has just booked that time. Please choose another one.'],
   ocupado: ['Há outra pessoa a marcar neste momento. Tenta outra vez.', 'Someone else is booking right now. Please try again.'],
   formato: ['Confirma os nomes, o horário e a hora de chegada.', 'Check the names, the time slot and the arrival time.'],
   rede: ['Não foi possível contactar o servidor. Vê se tens internet e tenta outra vez.', 'Could not reach the server. Check your internet connection and try again.']
@@ -735,7 +738,7 @@ function escolher(aviso) {
       hora = h[0]; quem.forEach(function (x) { x.chegada = ''; }); escolher();
       document.getElementById('dados').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
     } }, ic('ic', k), el('div', { 'class': 'g' }, el('b', null, h[0] + L(' às ', ' to ') + h[1]), el('span', null, L.apply(null, PARTE[k]))),
-      el('div', { 'class': 'p' }, figuras, h[2] === 1 ? L('1 lugar', '1 place') : h[2] + L(' lugares', ' places'))));
+      el('div', { 'class': 'p' }, figuras, h[2] === 1 ? pessoas(1) : L('até ', 'up to ') + h[2])));
   });
   mostrar(
     aviso ? el('p', { 'class': 'err', role: 'alert' }, erro(aviso)) : '',
@@ -743,7 +746,7 @@ function escolher(aviso) {
     tuas,
     el('section', null, el('h2', null, L('Dia', 'Day')), dias),
     el('section', null, el('h2', null, maiuscula(longa(dia))), horas,
-      el('p', { 'class': 'muted' }, L('Cada horário recebe ' + pessoas(r.lugares) + ' no máximo.', 'Each time slot takes ' + pessoas(r.lugares) + ' at most.') + (r.umaDeCada && r.lugares > 1 ? L(' Só entra uma de cada vez, mas podem trocar a meio.', ' Only one can be in the room at a time, but you can swap halfway.') : ''))),
+      el('p', { 'class': 'muted' }, (r.lugares > 1 ? L('Cada horário é para uma só marcação, até ' + pessoas(r.lugares) + '. Se vierem juntos, marquem numa só.', 'Each time slot is for one booking only, up to ' + pessoas(r.lugares) + '. If you are coming together, make a single booking.') : L('Cada horário é para uma só pessoa.', 'Each time slot is for one person only.')) + (r.umaDeCada && r.lugares > 1 ? L(' Só entra uma de cada vez, mas podem trocar a meio.', ' Only one can be in the room at a time, but you can swap halfway.') : ''))),
     hora ? formulario(r, livres) : '');
 }
 /** De 15 em 15 minutos, dentro do horário escolhido. */
@@ -804,7 +807,7 @@ function minha(x, agora) {
     ok: [L('Visita marcada', 'Visit confirmed'), L('Está tudo certo. Até lá!', 'You are all set. See you then!'), 'ok', 'certo'],
     pedido: [L('Pedido enviado', 'Request sent'), L('Falta a confirmação de quem vais visitar.', 'The person you are visiting still has to confirm it.'), '', 'espera'],
     cancelada: [L('Visita cancelada', 'Visit cancelled'), L('Quem ias visitar cancelou esta visita.', 'The person you were going to visit cancelled it.'), 'no', 'nao'],
-    desmarcada: [L('Visita desmarcada', 'Booking cancelled'), L('O lugar ficou livre para outra pessoa.', 'Your place is now free for someone else.'), 'no', 'nao']
+    desmarcada: [L('Visita desmarcada', 'Booking cancelled'), L('O horário ficou livre para outra pessoa.', 'That time is now free for someone else.'), 'no', 'nao']
   }[x.estado];
   titulo(T[0], T[1]);
   var ativa = x.estado === 'ok' || x.estado === 'pedido', armado = false;

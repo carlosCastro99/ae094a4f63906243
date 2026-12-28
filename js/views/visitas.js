@@ -88,10 +88,13 @@ export async function render(root, [param] = []) {
   }
   // Só se diz de quem é o link quando a marcação está em nome de outra pessoa.
   const via = m => { const g = v.convidados.find(x => x.id === m.convite); return g && !m.nome.toLowerCase().includes(g.nome.toLowerCase()) ? g.nome : ''; };
+  /** Outras marcações no mesmo horário: feitas antes de cada horário ser de uma só, ou reservadas por ti. */
+  const others = m => active(m) && m.dia >= today() ? v.marcacoes.filter(x => x.id !== m.id && active(x) && clash({ dia: m.dia, de: m.hora, ate: m.ate }, { dia: x.dia, de: x.hora, ate: x.ate })) : [];
   const card = m => h('div', { class: 'stack-s visit', dataset: { visita: m.id } },
     h('div', null, h('b', null, m.nome), ` (${people(m.n)})`), h('div', { class: active(m) ? '' : 'muted' }, `${dayLabel(m.dia)}, das ${m.hora} às ${m.ate}`),
     arrivals(m) ? h('div', { class: 'small' }, arrivals(m)) : null,
     via(m) ? h('div', { class: 'small muted' }, `Pelo link de ${via(m)}`) : null,
+    others(m).length ? h('div', { class: 'note warn small' }, `No mesmo horário: ${others(m).map(x => x.nome + (x.estado === 'pedido' ? ' (por aprovar)' : '')).join('; ')}`) : null,
     m.estado === 'pedido' ? null : h('div', { class: 'small muted' }, m.reserva && m.estado === 'ok' ? 'Reservada por ti' : STATE[m.estado]),
     m.estado === 'pedido' && m.dia >= today() ? h('div', { class: 'two' }, btn('Aprovar', () => approve(m), 'btn-primary'), btn('Recusar', () => remove(m)))
       : null,
@@ -318,7 +321,7 @@ export async function render(root, [param] = []) {
     const rulesEn = area('vis-rules-en', 1500, c.regrasEn, '6'), textEn = area('vis-text-en', 300, c.notaEn, '3'), en = hasEnglish(v);
     approve.id = 'vis-approve'; single.id = 'vis-single';
     conf.replaceChildren(h('h2', null, 'Horário habitual e regras'), rows,
-      h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats),
+      h('label', { class: 'field' }, h('span', null, 'Pessoas por horário'), seats, h('span', { class: 'hint' }, 'Vêm todas na mesma marcação. Um horário já marcado deixa de aparecer às outras pessoas.')),
       tick(single, 'Só entra uma pessoa de cada vez'), tick(approve, 'Aprovo cada pedido'),
       hasEntry(v) ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada'), rules, h('span', { class: 'hint' }, 'Aparecem antes de marcar e na visita marcada.')) : null,
       en ? h('label', { class: 'field' }, h('span', null, 'Regras de entrada em inglês'), rulesEn, h('span', { class: 'hint' }, 'Se ficar vazio, quem vê a página em inglês lê as regras em português.')) : null,
