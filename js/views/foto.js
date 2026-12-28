@@ -40,7 +40,7 @@ async function saveDaily({ blob, w, h: hh, eyes = null }, date, time, makeMain =
 // Vídeo e sobreposição ficam no mesmo contentor .mirror, por isso a foto anterior aparece espelhada como o vídeo.
 async function camera(root) {
   const urls = [], url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
-  let stream = null, gone = false, starting = false, timer = Number(pref.get('timer', 3)), counting = null, shot = null;
+  let stream = null, gone = false, starting = false, timer = Number(pref.get('timer', 3)), counting = null, flash = pref.get('flash', '0') === '1', flashing = null, shot = null;
   const adm = (await getSettings()).admissionDate || '';
   const mains = [...mainPhotosByDate(await all('photos'))].filter(([d]) => d < today()).map(([, p]) => p);
   const refs = { anterior: mains[mains.length - 1], primeira: mains.find(p => p.date >= adm) || mains[0] };
@@ -60,6 +60,11 @@ async function camera(root) {
   const shutter = h('button', { type: 'button', class: 'shutter', id: 'shutter', 'aria-label': 'Tirar foto', disabled: true, onClick: () => snap() });
   const timerBtn = h('button', { type: 'button', class: 'chip', id: 'timer', onClick: () => { timer = timer === 0 ? 3 : timer === 3 ? 10 : 0; pref.set('timer', timer); drawTimer(); } });
   const drawTimer = () => { timerBtn.textContent = timer ? `Espera ${timer} s` : 'Sem espera'; timerBtn.setAttribute('aria-label', 'Temporizador: ' + timerBtn.textContent); };
+  // A câmara da frente não tem luz: o ecrã todo branco ilumina o rosto. Uma app web não consegue subir o brilho do ecrã.
+  const light = h('div', { class: 'flash', id: 'flash-light', hidden: true, onClick: () => endCount() }, 'Olha para a câmara');
+  const flashBtn = h('button', { type: 'button', class: 'chip', id: 'flash', onClick: () => { flash = !flash; pref.set('flash', flash ? '1' : '0'); drawFlash(); } });
+  const flashTip = h('p', { class: 'small muted', id: 'flash-tip' }, 'O ecrã fica branco por um instante. Para ter mais luz, sobe antes o brilho do iPhone.');
+  const drawFlash = () => { flashBtn.textContent = flash ? 'Com flash' : 'Sem flash'; flashBtn.setAttribute('aria-pressed', String(flash)); flashBtn.setAttribute('aria-label', 'Flash frontal'); flashTip.hidden = !flash; };
   const range = h('input', { type: 'range', min: 0, max: 80, step: 5, 'aria-label': 'Opacidade da foto sobreposta', onInput: () => { ghost.style.opacity = range.value / 100; pref.set('opacity', range.value); } });
   range.value = pref.get('opacity', 40);
   const refBox = h('div');
@@ -83,7 +88,7 @@ async function camera(root) {
     file.value = '';
   } });
 
-  const endCount = () => { clearInterval(counting); counting = null; count.hidden = true; shutter.setAttribute('aria-label', 'Tirar foto'); };
+  const endCount = () => { clearInterval(counting); clearTimeout(flashing); counting = flashing = null; count.hidden = light.hidden = true; shutter.setAttribute('aria-label', 'Tirar foto'); };
   function stop() {
     endCount();
     if (stream) stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
@@ -110,13 +115,19 @@ async function camera(root) {
       h('button', { type: 'button', class: 'btn', onClick: start }, 'Tentar outra vez')));
   }
   function snap() {
-    if (counting) return endCount(); // segundo toque cancela
-    if (!timer) return capture();
+    if (counting || flashing) return endCount(); // segundo toque cancela
+    if (!timer) return fire();
     let n = timer; count.hidden = false; count.textContent = n; shutter.setAttribute('aria-label', 'Cancelar');
     counting = setInterval(() => {
       if (--n > 0) { count.textContent = n; return; }
-      endCount(); capture();
+      endCount(); fire();
     }, 1000);
+  }
+  function fire() {
+    if (!flash) return capture();
+    light.hidden = false; shutter.setAttribute('aria-label', 'Cancelar');
+    // O segundo de espera deixa a câmara acertar a exposição e a cor com a luz nova. A imagem é lida antes de a luz se apagar.
+    flashing = setTimeout(() => { capture(); endCount(); }, 1000);
   }
   async function capture() {
     try {
@@ -161,10 +172,10 @@ async function camera(root) {
   document.addEventListener('visibilitychange', vis);
   window.addEventListener('pagehide', onPageHide);
 
-  drawTimer(); drawRef();
+  drawTimer(); drawFlash(); drawRef();
   live.append(frame,
-    h('div', { class: 'shoot' }, timerBtn, shutter, h('a', { class: 'btn', href: '#foto/galeria', id: 'to-gallery' }, 'Galeria')),
-    refBox, file);
+    h('div', { class: 'shoot' }, h('div', { class: 'stack-s' }, timerBtn, flashBtn), shutter, h('a', { class: 'btn', href: '#foto/galeria', id: 'to-gallery' }, 'Galeria')),
+    flashTip, refBox, file, light);
   root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, 'Tirar foto')), live, review);
   start();
   return () => {

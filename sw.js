@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'bbe9ab53', FILES = {
- "css/app.css": "24905cd8a1c9f2abd90d0b24e8fdfd78014711836c763c4119c693ab84aadde0",
+const VERSION = '31a2415b', FILES = {
+ "css/app.css": "7fa3a08bd56d332ce3d6fcf24ee2be4686c1d5de5769a2f54e87594f4973b297",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "2c3073d73639476b7cefebe1e022de2f2c0aa018ef542b02704716e4c8c82538",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
@@ -48,7 +48,7 @@ const VERSION = 'bbe9ab53', FILES = {
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
- "js/views/foto.js": "e3879fa5d1f7e9c5fb7e7a05e5ab25062273a1417fa28e09aeb7891fac6e62b3",
+ "js/views/foto.js": "238a186046e200f8a6e6c17363c73c3403f61ea9e291063de89b651781fa6641",
  "js/views/hoje.js": "8a3884d979ea5ef82ed9aac36e9751014596a9f93a32afa7a7b673fe7af3e854",
  "js/views/ia.js": "4665efdcafea519c2339fc6681f7c47cebf29f6393833e8db16fabb5b24999ae",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
