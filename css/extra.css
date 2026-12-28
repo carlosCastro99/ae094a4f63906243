@@ -5,6 +5,13 @@
 .btn-block{width:100%}
 .btn.btn-block.x-left{justify-content:flex-start}
 .x-medhead{margin-bottom:6px}
+.x-thumb{flex:none;width:64px;height:64px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:none}
+.x-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.x-use>summary{display:flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600;cursor:pointer}
+.x-use p+p{margin-top:4px}
+.x-found{display:grid;gap:8px;border:1px solid var(--line)}
+.x-steps{margin:0;padding-left:1.3em}
+.x-steps li+li{margin-top:6px}
 .x-med .x-slot{border-top:1px solid var(--line);min-height:62px;padding:6px 0}
 .x-med .btn-block{margin-top:8px}
 .x-time{font-weight:650;font-variant-numeric:tabular-nums}

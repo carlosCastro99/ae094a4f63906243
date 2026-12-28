@@ -1,5 +1,5 @@
 // Envio automático de backups cifrados para o script do próprio utilizador no Google Drive.
-// É o único pedido para fora da origem da app, e só existe depois de configurado.
+// Só existe depois de configurado. Os outros pedidos para fora da app estão em push.js, visitas.js e ia.js.
 // Regra: nada é marcado como guardado sem o SHA-256 devolvido coincidir com o do ficheiro enviado.
 import { getKey, putKey, delKey, all, markBackedUp } from './db.js';
 import { planBackup, buildPart, currentFingerprint, pendingBlobs, storedKey, setLastBackup } from './backup.js';

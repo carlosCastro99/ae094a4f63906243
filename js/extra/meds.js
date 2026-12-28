@@ -1,15 +1,20 @@
-import { all, byDate, put, del, update, uuid } from '../core/db.js';
-import { nowTime, confirmSheet } from '../core/util.js';
+import { all, get, byDate, put, del, update, uuid } from '../core/db.js';
+import { nowTime, confirmSheet, zoom } from '../core/util.js';
 import { h, sheet, toast, fmtDate, today, btn, field, chip, dayNav, autosaver, scale, onChange, guard } from './common.js';
+import { photoButton, savePhoto, dropPhoto, photoUrls, thumb, sameMed, aiCard, identifySheet } from './medfoto.js';
 
 const byTime = (a, b) => (a.time || '').localeCompare(b.time || '');
 
 export function render(root) {
   let date = today(), alive = true, seq = 0;
+  const urls = photoUrls();
   const draw = async () => {
     const my = ++seq;
     const [meds, doses] = await Promise.all([all('meds'), byDate('doses', date)]);
-    if (!alive || my !== seq) return;
+    const ai = await aiCard(draw);
+    await urls.load(meds.filter((m) => m.active !== false).map((m) => m.photoId));
+    if (!alive) { urls.free(); return; }
+    if (my !== seq) return;
     meds.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     doses.sort(byTime);
     const active = meds.filter((m) => m.active !== false && m.name);
@@ -43,15 +48,20 @@ export function render(root) {
       regularCards,
       sos.length > 0 && h('h2', { class: 'x-h' }, 'SOS'), sosCards,
       rest.length > 0 && h('section', { class: 'card x-med' }, h('h2', null, 'Outras tomas deste dia'), rest.map((d) => slotRow({ id: d.medId, name: d.medName, dose: d.dose, sos: d.sos }, null, d, true))),
-      btn('Adicionar medicamento', () => editMed(null, draw), active.length ? '' : 'primary'),
+      photoButton('Adicionar por foto', (img) => fromPhoto(img, draw), active.length ? 'block' : 'primary btn-block'),
+      btn('Adicionar medicamento', () => editMed(null, draw)),
       active.length > 0 && h('details', { class: 'card x-details' }, h('summary', null, `Alterar a lista (${active.length})`),
         h('div', { class: 'stack-s' }, active.map((m) => btn(m.name, () => editMed(m, draw), 'block x-left')))),
       off.length > 0 && h('details', { class: 'card x-details' }, h('summary', null, `Fora da lista (${off.length})`),
         h('div', { class: 'stack-s' }, off.map((m) => btn(m.name || 'Sem nome', () => editMed(m, draw), 'block x-left')))),
+      ai,
       h('p', { class: 'muted small' }, 'Isto só regista o que tomaste. A app não avisa das horas nem confirma doses: segue sempre a prescrição.')));
   };
 
-  const medHead = (m) => h('div', { class: 'x-medhead' }, h('h2', null, m.name), (m.dose || m.note) && h('p', { class: 'muted' }, [m.dose, m.note].filter(Boolean).join(' · ')));
+  const medHead = (m) => h('div', { class: 'x-medhead' }, h('div', { class: 'row' },
+    h('div', { class: 'grow' }, h('h2', null, m.name), (m.dose || m.note) && h('p', { class: 'muted' }, [m.dose, m.note].filter(Boolean).join(' · '))),
+    urls.get(m.photoId) && thumb(urls.get(m.photoId), m.name)),
+  m.use && h('details', { class: 'x-use' }, h('summary', null, 'Para que serve'), h('p', null, m.use), m.substance && h('p', { class: 'muted small' }, `Substância ativa: ${m.substance}`)));
 
   function slotRow(m, slot, d, withName) {
     if (!d) return h('div', { class: 'row x-slot' }, h('span', { class: 'grow x-time' }, slot), btn('Registar toma', () => log(m, slot), 'primary', { 'aria-label': `Registar toma de ${m.name} das ${slot}` }));
@@ -82,7 +92,7 @@ export function render(root) {
 
   draw();
   const off = onChange(['meds', 'doses'], draw);
-  return () => { alive = false; off(); };
+  return () => { alive = false; off(); urls.free(); };
 }
 
 export function editDose(d, done) {
@@ -107,8 +117,37 @@ export function editDose(d, done) {
   });
 }
 
-export function editMed(m, done) {
-  const cur = m ? { ...m, schedule: [...(m.schedule || [])] } : { id: uuid(), name: '', dose: '', schedule: [], sos: false, active: true, note: '' };
+/** Foto acabada de tirar: a IA sugere, ou escreve-se à mão. A mesma foto serve para todos os que nela aparecem. */
+async function fromPhoto(img, done) {
+  let saved = null;
+  // Só se grava quando for precisa, e uma só vez; se um medicamento cancelado a levou consigo, grava-se outra vez.
+  const photoId = async () => {
+    if (!saved || !await get('photos', saved)) saved = await savePhoto(img);
+    return saved;
+  };
+  const data = (f) => ({ name: f.name, substance: f.substance, use: f.use });
+  const inList = (await all('meds')).filter((m) => m.active !== false);
+  identifySheet({
+    blob: img.blob, onClose: done,
+    manual: async () => editMed(null, done, { photoId: await photoId() }),
+    buttons: (f) => {
+      const box = h('div', { class: 'stack-s' }), old = sameMed(f, inList);
+      const did = (t) => box.replaceChildren(h('p', { class: 'note', role: 'status' }, t));
+      const add = btn(old ? 'Adicionar como outro' : 'Adicionar à lista', async () => editMed(null, async (rec) => { if (rec) did('Está na lista.'); done(); }, { ...data(f), photoId: await photoId() }), old ? 'block' : 'primary btn-block');
+      box.append(...(old ? [btn(`Juntar a ${old.name}`, async () => {
+        const id = await photoId(); let before = null;
+        // Só se preenche o que falta; o nome, a dose e os horários escritos por mim ficam como estão.
+        await update('meds', old.id, (r) => { if (!r) return undefined; before = r.photoId; return { ...r, photoId: id, use: r.use || f.use, substance: r.substance || f.substance }; });
+        if (before && before !== id) await dropPhoto(before, old.id);
+        did(`Foto e explicação juntas a ${old.name}.`);
+      }, 'primary btn-block')] : []), add);
+      return box;
+    },
+  });
+}
+
+export function editMed(m, done, preset) {
+  const cur = m ? { ...m, schedule: [...(m.schedule || [])] } : { id: uuid(), name: '', dose: '', schedule: [], sos: false, active: true, note: '', ...preset };
   let removed = false;
   const auto = autosaver(async () => {
     if (removed || !cur.name.trim()) return;
@@ -131,21 +170,51 @@ export function editMed(m, done) {
   };
   const timesField = h('div', { class: 'field' }, h('span', null, 'Horários'), times);
   drawKind();
+  const name = inp('name', { autocapitalize: 'sentences' }), substance = inp('substance');
+  const use = h('textarea', { rows: 3, value: cur.use || '', onInput: (e) => { cur.use = e.target.value; auto.touch(); } });
+  const pic = h('div', { class: 'stack-s' });
+  let src = null;
+  const free = () => { if (src) URL.revokeObjectURL(src); src = null; };
+  const drawPic = async () => {
+    const p = cur.photoId ? await get('photos', cur.photoId) : null;
+    free();
+    if (p?.blob) src = URL.createObjectURL(p.blob);
+    const shown = src;
+    pic.replaceChildren(...[
+      shown && h('img', { class: 'view-img', src: shown, alt: 'Foto do medicamento', style: { maxHeight: '220px' }, onClick: () => zoom({ src: shown, title: cur.name || 'Medicamento' }) }),
+      shown && btn('Identificar com IA', () => identifySheet({ blob: p.blob, buttons: (f, close) => btn('Usar estes dados', () => {
+        name.value = cur.name = f.name; substance.value = cur.substance = f.substance; use.value = cur.use = f.use;
+        auto.touch(); close();
+      }, 'primary btn-block') }), 'block'),
+      photoButton(shown ? 'Trocar a foto' : 'Juntar foto (opcional)', async (img) => {
+        const old = cur.photoId;
+        cur.photoId = await savePhoto(img); auto.touch(); await auto.flush();
+        if (old) await dropPhoto(old, cur.id);
+        await drawPic();
+      }),
+      shown && h('button', { type: 'button', class: 'btn-text', onClick: guard(async () => {
+        if (!await confirmSheet({ title: 'Apagar esta foto?', text: 'O medicamento fica na lista.', ok: 'Apagar', danger: true })) return;
+        const old = cur.photoId; cur.photoId = null; auto.touch(); await auto.flush(); await dropPhoto(old, cur.id); await drawPic();
+      }) }, 'Apagar a foto')].filter(Boolean));
+  };
+  drawPic().catch((e) => { console.error(e); toast('A foto não abriu', 'warn'); });
+  if (cur.name && !m) auto.touch(); // veio preenchido pela foto: gravar já
   sheet({
     title: m ? 'Alterar medicamento' : 'Novo medicamento', closeLabel: null,
-    content: [field('Nome', inp('name', { autocapitalize: 'sentences' })), field('Dose, como está na prescrição', inp('dose')),
-      h('div', { class: 'field' }, h('span', null, 'Quando se toma'), kind), timesField, field('Nota (opcional)', inp('note'))],
+    content: [pic, field('Nome', name), field('Dose, como está na prescrição', inp('dose')),
+      h('div', { class: 'field' }, h('span', null, 'Quando se toma'), kind), timesField,
+      field('Para que serve (opcional)', use), field('Substância ativa (opcional)', substance), field('Nota (opcional)', inp('note'))],
     actions: [
       { label: 'Concluir', kind: 'primary', onClick: () => {
-        if (!cur.name.trim() && (m || cur.dose || cur.note || cur.schedule.length)) { toast('Falta escrever o nome', 'warn'); return false; }
+        if (!cur.name.trim() && (m || cur.dose || cur.note || cur.use || cur.photoId || cur.schedule.length)) { toast('Falta escrever o nome', 'warn'); return false; }
         auto.touch();
       } },
-      !m && { label: 'Cancelar', onClick: async () => { await auto.flush(); removed = true; await del('meds', cur.id); } },
+      !m && { label: 'Cancelar', onClick: async () => { await auto.flush(); removed = true; await del('meds', cur.id); await dropPhoto(cur.photoId, cur.id); } },
       m && { label: m.active === false ? 'Voltar a pôr na lista' : 'Tirar da lista', onClick: () => { cur.active = m.active === false; auto.touch(); } },
       m && { label: 'Apagar', kind: 'danger', onClick: async () => {
         if (!await confirmSheet({ title: 'Apagar este medicamento?', text: 'As tomas já registadas ficam no histórico.', ok: 'Apagar', danger: true })) return false;
-        await auto.flush(); removed = true; await del('meds', cur.id);
+        await auto.flush(); removed = true; await del('meds', cur.id); await dropPhoto(cur.photoId, cur.id);
       } }].filter(Boolean),
-    onClose: async () => { await auto.stop(); done?.(); },
+    onClose: async () => { await auto.stop(); free(); done?.(!removed && cur.name.trim() ? cur : null); },
   });
 }
