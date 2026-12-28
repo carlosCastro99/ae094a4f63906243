@@ -57,7 +57,8 @@ export function render(root) {
   };
 
   const medHead = (m) => h('div', { class: 'x-medhead' }, h('div', { class: 'row' },
-    h('div', { class: 'grow' }, h('h2', null, m.name), (m.dose || m.note) && h('p', { class: 'muted' }, [m.dose, m.note].filter(Boolean).join(' · '))),
+    h('div', { class: 'grow' }, h('h2', null, m.name), (m.dose || m.note) && h('p', { class: 'muted' }, [m.dose, m.note].filter(Boolean).join(' · ')),
+      m.qty && h('p', { class: 'muted small' }, `Tenho: ${m.qty}`)),
     urls.get(m.photoId) && thumb(urls.get(m.photoId), m.name)),
   m.use && h('details', { class: 'x-use' }, h('summary', null, 'Para que serve'), h('p', null, m.use), m.substance && h('p', { class: 'muted small' }, `Substância ativa: ${m.substance}`)));
 
@@ -123,7 +124,7 @@ async function fromPhoto(img, done) {
     if (!saved || !await get('photos', saved)) saved = await savePhoto(img);
     return saved;
   };
-  const data = (f) => ({ name: f.name, substance: f.substance, use: f.use });
+  const data = (f) => ({ name: f.name, substance: f.substance, use: f.use, qty: f.qty });
   const inList = (await all('meds')).filter((m) => m.active !== false);
   identifySheet({
     blob: img.blob, onClose: done,
@@ -135,9 +136,9 @@ async function fromPhoto(img, done) {
       box.append(...(old ? [btn(`Juntar a ${old.name}`, async () => {
         const id = await photoId(); let before = null;
         // Só se preenche o que falta; o nome, a dose e os horários escritos por mim ficam como estão.
-        await update('meds', old.id, (r) => { if (!r) return undefined; before = r.photoId; return { ...r, photoId: id, use: r.use || f.use, substance: r.substance || f.substance }; });
+        await update('meds', old.id, (r) => { if (!r) return undefined; before = r.photoId; return { ...r, photoId: id, use: r.use || f.use, substance: r.substance || f.substance, qty: f.qty || r.qty }; });
         if (before && before !== id) await dropPhoto(before, old.id);
-        did(`Foto e explicação juntas a ${old.name}.`);
+        did(`Foto junta a ${old.name}${f.qty ? `, com ${f.qty}` : ''}.`);
       }, 'primary btn-block')] : []), add);
       return box;
     },
@@ -168,7 +169,7 @@ export function editMed(m, done, preset) {
   };
   const timesField = h('div', { class: 'field' }, h('span', null, 'Horários'), times);
   drawKind();
-  const name = inp('name', { autocapitalize: 'sentences' }), substance = inp('substance');
+  const name = inp('name', { autocapitalize: 'sentences' }), substance = inp('substance'), qty = inp('qty', { placeholder: 'Por exemplo, 5 doses' });
   const use = h('textarea', { rows: 3, value: cur.use || '', onInput: (e) => { cur.use = e.target.value; auto.touch(); } });
   const pic = h('div', { class: 'stack-s' });
   let src = null;
@@ -181,7 +182,7 @@ export function editMed(m, done, preset) {
     pic.replaceChildren(...[
       shown && h('img', { class: 'view-img', src: shown, alt: 'Foto do medicamento', style: { maxHeight: '220px' }, onClick: () => zoom({ src: shown, title: cur.name || 'Medicamento' }) }),
       shown && btn('Identificar com IA', () => identifySheet({ blob: p.blob, buttons: (f, close) => btn('Usar estes dados', () => {
-        name.value = cur.name = f.name; substance.value = cur.substance = f.substance; use.value = cur.use = f.use;
+        name.value = cur.name = f.name; substance.value = cur.substance = f.substance; use.value = cur.use = f.use; qty.value = cur.qty = f.qty;
         auto.touch(); close();
       }, 'primary btn-block') }), 'block'),
       photoButton(shown ? 'Trocar a foto' : 'Juntar foto (opcional)', async (img) => {
@@ -201,7 +202,7 @@ export function editMed(m, done, preset) {
     title: m ? 'Alterar medicamento' : 'Novo medicamento', closeLabel: null,
     content: [pic, field('Nome', name), field('Dose, como está na prescrição', inp('dose')),
       h('div', { class: 'field' }, h('span', null, 'Quando se toma'), kind), timesField,
-      field('Para que serve (opcional)', use), field('Substância ativa (opcional)', substance), field('Nota (opcional)', inp('note'))],
+      field('Para que serve (opcional)', use), field('Substância ativa (opcional)', substance), field('Quantidade que tenho (opcional)', qty), field('Nota (opcional)', inp('note'))],
     actions: [
       { label: 'Concluir', kind: 'primary', onClick: () => {
         if (!cur.name.trim() && (m || cur.dose || cur.note || cur.use || cur.photoId || cur.schedule.length)) { toast('Falta escrever o nome', 'warn'); return false; }
