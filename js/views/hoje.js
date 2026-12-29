@@ -16,7 +16,6 @@ export const SYMPTOMS = [
   ['nauseas', 'Náuseas', 'Nenhumas', 'As piores possíveis'],
   ['cansaco', 'Cansaço', 'Nenhum', 'O pior possível'],
   ['formigueiro', 'Formigueiro', 'Nenhum', 'O pior possível'],
-  ['boca', 'Feridas na boca', 'Nenhumas', 'As piores possíveis'],
   ['sono', 'Qualidade do sono', 'Não dormi', 'Dormi muito bem'],
   ['humor', 'Humor', 'Muito em baixo', 'Muito bem']
 ];
@@ -27,7 +26,7 @@ const MEAL_TYPES = ['Pequeno-almoço', 'Almoço', 'Lanche', 'Jantar', 'Ceia', 'O
 const WHOLE_DAY = 'Ao longo do dia';
 
 const emptyDay = id => ({
-  id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, boca: null, transito: null },
+  id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, transito: null },
   meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, note: '', notes: []
 });
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
