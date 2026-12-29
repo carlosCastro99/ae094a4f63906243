@@ -8,7 +8,7 @@ import { icons } from '../core/icons.js';
 import { feverAlarm, FEVER_NOTE } from './fever.js';
 import { backupStatus, runBackup } from './backup.js';
 import { getVisits, byTime, shareMood } from '../core/visitas.js';
-import { MOODS, moodLabel, face } from '../core/mood.js';
+import { MOODS, moodLabel, face, moodsOf, dayMood, setMoods } from '../core/mood.js';
 
 export const SYMPTOMS = [
   ['dor', 'Dor', 'Sem dor', 'A pior possível'],
@@ -27,7 +27,7 @@ const WHOLE_DAY = 'Ao longo do dia';
 
 const emptyDay = id => ({
   id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, boca: null, transito: null },
-  meals: [], fluidsMl: null, badDay: false, mood: null, note: ''
+  meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, note: ''
 });
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
@@ -53,19 +53,70 @@ export async function render(root, [param] = []) {
   const safely = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(errorText(e), 'danger'); } };
   const setSym = (k, v) => change(d => { d.symptoms[k] = v; });
 
-  // ---- mood do dia: um por dia, pode mudar-se a qualquer hora; tocar outra vez no mesmo limpa
-  const moodBox = h('div', { class: 'mood', id: 'mood', role: 'group', 'aria-label': 'Mood do dia' });
-  const moodWord = h('span', { 'aria-live': 'polite' });
-  const moodBtns = MOODS.map((l, i) => h('button', { type: 'button', 'aria-label': l, dataset: { mood: i + 1 }, html: face(i + 1), onClick: safely(async () => {
-    await change(d => { d.mood = d.mood === i + 1 ? null : i + 1; });
+  // ---- mood. Hoje, cada toque numa cara regista um momento, com a hora; num dia anterior, escolhe o mood desse dia.
+  const FIX = 2 * 60e3; // mudar de cara logo a seguir corrige o toque, não é outro momento
+  let lastTap = null;
+  const faces = (val, onPick) => MOODS.map((l, i) => h('button', { type: 'button', 'aria-label': l, 'aria-pressed': String(val === i + 1), dataset: { mood: i + 1 }, html: face(i + 1), onClick: safely(() => onPick(i + 1)) }));
+  const changeMoods = async fn => {
+    await change(d => setMoods(d, fn(moodsOf(d))));
     drawMood();
     if (isToday) shareMood(); // só sai do telemóvel se a opção das visitas estiver ligada
-  }) }));
-  const drawMood = () => {
-    moodWord.textContent = moodLabel(day.mood) || 'Por marcar';
-    moodBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(day.mood === i + 1)));
   };
-  moodBox.append(h('div', { class: 'mood-l' }, h('b', null, 'Mood'), moodWord), ...moodBtns);
+  const setDayMood = async v => { await change(d => { d.moodDay = v; }); drawMood(); };
+  const shownMood = () => isToday ? day.mood ?? null : dayMood(day);
+  const tapMood = async v => {
+    if (v === shownMood()) return moodSheet(); // a mesma cara: ver, corrigir ou apagar
+    if (!isToday) return setDayMood(v);
+    const fix = lastTap && Date.now() - lastTap.at < FIX && moodsOf(day).some(m => m.id === lastTap.id) ? lastTap.id : null, id = fix || uuid();
+    lastTap = { id, at: fix ? lastTap.at : Date.now() };
+    await changeMoods(l => fix ? l.map(m => m.id === id ? { ...m, v } : m) : [...l, { id, time: nowTime(), v, note: '' }]);
+  };
+  const moodRow = h('div', { class: 'mood' }), moodLog = h('div', { class: 'mood-log' });
+  const moodBox = h('div', { id: 'mood', role: 'group', 'aria-label': 'Mood' }, moodRow, moodLog);
+  const drawMood = () => {
+    const v = shownMood(), l = moodsOf(day), last = l[l.length - 1];
+    moodRow.replaceChildren(h('button', { type: 'button', class: 'mood-l', id: 'mood-open', onClick: () => moodSheet() }, h('b', null, isToday ? 'Mood' : 'Mood do dia'), h('span', { 'aria-live': 'polite' }, moodLabel(v) || 'Por marcar')), ...faces(v, tapMood));
+    moodLog.hidden = !l.length || (l.length === 1 && !last.time);
+    moodLog.replaceChildren(...l.map(m => h('button', { type: 'button', 'aria-label': `${moodLabel(m.v)}${m.time ? ` às ${m.time}` : ''}. Ver o mood deste dia`, onClick: () => moodSheet() }, h('span', { html: face(m.v) }), m.time || 'antes')));
+    moodLog.scrollLeft = moodLog.scrollWidth;
+  };
+  function moodSheet() {
+    const box = h('div', { class: 'stack' });
+    const draw = () => {
+      const l = moodsOf(day);
+      box.replaceChildren(
+        h('div', { class: 'stack-s', id: 'mood-day' }, h('div', { class: 'label' }, 'Mood do dia'),
+          h('div', { class: 'mood-pick' }, faces(dayMood(day), async v => { await setDayMood(v); draw(); })),
+          h('p', { class: 'small muted' }, day.moodDay ? 'Escolhido por ti.' : l.length ? 'É a média dos momentos. Toca numa cara para escolheres tu.' : 'Toca numa cara para escolher.'),
+          day.moodDay ? h('button', { type: 'button', class: 'btn-text', id: 'mood-auto', style: { alignSelf: 'flex-start', padding: '0' }, onClick: safely(async () => { await setDayMood(null); draw(); }) }, l.length ? 'Voltar à média dos momentos' : 'Limpar') : null),
+        h('div', { class: 'stack-s' }, h('div', { class: 'label' }, 'Ao longo do dia'),
+          l.length ? h('div', { class: 'list mood-list' }, l.map(m => h('button', { type: 'button', onClick: () => { s.close(); momentSheet(m); } }, h('span', { class: 'mood-i', html: face(m.v) }),
+            h('span', { class: 'grow' }, h('b', null, moodLabel(m.v)), m.note ? h('span', { class: 'small muted sub' }, m.note) : null), h('span', { class: 'muted' }, m.time || 'Sem hora')))) : h('p', { class: 'muted' }, 'Ainda sem momentos.'),
+          h('button', { type: 'button', class: 'btn btn-block', id: 'mood-add', onClick: () => { s.close(); momentSheet(); } }, ico('plus'), 'Juntar momento')));
+    };
+    const s = sheet({ title: isToday ? 'Mood de hoje' : 'Mood, ' + fmtDate(date), content: box });
+    draw();
+  }
+  function momentSheet(edit) {
+    let v = edit ? edit.v : null;
+    const pick = h('div', { class: 'mood-pick' }), drawP = () => pick.replaceChildren(...faces(v, n => { v = n; drawP(); }));
+    const time = h('input', { type: 'time', value: edit ? edit.time : isToday ? nowTime() : '' }), note = h('input', { type: 'text', value: edit ? edit.note || '' : '', autocomplete: 'off', maxlength: '200', placeholder: 'Opcional, por exemplo: depois do exame' });
+    drawP();
+    sheet({
+      title: edit ? 'Editar momento' : 'Juntar momento', onClose: () => { if (!gone) moodSheet(); },
+      content: h('div', { class: 'stack' }, pick, h('label', { class: 'field' }, h('span', null, 'Hora'), time), h('label', { class: 'field' }, h('span', null, 'O que aconteceu?'), note)),
+      actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
+        if (!v) { toast('Escolhe uma cara.', 'warn'); return false; }
+        if (!time.value && !(edit && !edit.time)) { toast('Escolhe a hora.', 'warn'); return false; }
+        const m = { id: edit ? edit.id : uuid(), time: time.value, v, note: note.value.trim() };
+        lastTap = null;
+        await changeMoods(l => [...l.filter(x => x.id !== m.id), m]);
+      } }, edit && { label: 'Apagar', kind: 'danger', onClick: async () => {
+        if (!await confirmSheet({ title: 'Apagar este momento?', text: `${moodLabel(edit.v)}${edit.time ? `, às ${edit.time}` : ''}.`, ok: 'Apagar', danger: true })) return false;
+        await changeMoods(l => l.filter(x => x.id !== edit.id));
+      } }].filter(Boolean)
+    });
+  }
   drawMood();
 
   // ---- cabeçalho

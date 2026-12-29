@@ -333,9 +333,20 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 .opt:active{filter:brightness(.95)}
 
 .hero .mood{display:flex;align-items:center;gap:4px;margin:-1px -16px 0;padding:0 12px 10px 16px;background:var(--pine-2)}
-.mood-l{flex:1;min-width:0;line-height:1.2;font-size:16px}
-.mood-l span{display:block;font-size:14px;color:var(--on-pine-2)}
-.mood button{flex:none;display:grid;place-items:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:none;color:var(--on-pine-2);touch-action:manipulation}
+.mood .mood-l{flex:1;min-width:0;min-height:46px;padding:0;border:0;background:none;color:inherit;line-height:1.2;font-size:16px;text-align:left}
+.mood-l b,.mood-l span{display:block}
+.mood-l span{font-size:14px;color:var(--on-pine-2)}
+.mood button[data-mood],.mood-pick button{flex:none;display:grid;place-items:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:none;color:var(--on-pine-2);touch-action:manipulation}
 .mood button svg{width:34px;height:34px}
-.mood button[aria-pressed=true]{background:var(--gorse);color:#10231f}
-.mood button:active{transform:scale(.92)}
+.mood button[aria-pressed=true],.mood-pick button[aria-pressed=true]{background:var(--gorse);color:#10231f}
+.mood button[data-mood]:active,.mood-pick button:active{transform:scale(.92)}
+@media (max-width:340px){.hero .mood{gap:0}.mood button[data-mood]{width:44px}}
+.mood-log{display:flex;gap:6px;overflow-x:auto;margin:-1px -16px 0;padding:0 16px 10px;background:var(--pine-2);scrollbar-width:none}
+.mood-log button{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px 0 8px;border:0;border-radius:22px;background:var(--pine);color:var(--on-pine);font-size:15px;font-variant-numeric:tabular-nums}
+.mood-log span,.mood-i{display:grid;flex:none}
+.mood-log svg{width:24px;height:24px}
+.mood-pick{display:flex;justify-content:space-between}
+.mood-pick button{width:54px;height:54px;color:var(--muted)}
+.mood-pick svg{width:40px;height:40px}
+.mood-list{border-color:var(--line)}
+.mood-i svg{width:32px;height:32px}

@@ -460,7 +460,7 @@ export async function render(root, [param] = []) {
       if (!gone) { drawMoodCard(); show(); }
     });
     moodCard.replaceChildren(h('h2', null, 'Mood do dia'), tick(on, 'Mostrar o meu mood às visitas'),
-      h('p', { class: 'small muted' }, 'Quem tiver um link vê a cara que marcaste hoje, e só a de hoje. Desligado, o mood não sai do telemóvel, a não ser no backup cifrado.'));
+      h('p', { class: 'small muted' }, 'Quem tiver um link vê só a última cara que marcaste hoje, sem as anteriores nem as notas. Desligado, o mood não sai do telemóvel, a não ser no backup cifrado.'));
   }
 
   const steps = () => h('ol', { class: 'steps' },
