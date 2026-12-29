@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '3813e4fa', FILES = {
+const VERSION = '33138ed4', FILES = {
  "css/app.css": "3ac471e85cb030ec11116cab7ee8183540feb9f908eba105033eff16e88feb5a",
  "css/extra.css": "9640f722261f085d1cba33f6fa6e7f51e5c06ce3972446ce2228de313dec1236",
  "drive/Code.gs": "5df5cec722ca951c8225fa38f996355899749446d3594c195948f471bce67164",
@@ -20,10 +20,10 @@ const VERSION = '3813e4fa', FILES = {
  "js/core/errlog.js": "0561e76c5b29e75fe3c944a99cbe1a31137277b0bd488ef1cc87f04aa013439e",
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
- "js/core/ia.js": "3150f94ffcfbc18fb79dc30fd90354cc3a3a1e127fab686fccf439ff5bd48e2a",
+ "js/core/ia.js": "43f28a0654694cd7f55c81558a3cf42670e882d28d51f851ec1d77855da25319",
  "js/core/icons.js": "cde22e37077fa25a3787e22a7b3c6fdb3358eaf44cca55b9a3d836f1c4036d7f",
  "js/core/mood.js": "82b2ad5969f5fd55644c761c43cb01d0c707d5a2c091e61c9f4e125729ad6f12",
- "js/core/ocr.js": "d91785cad694590cc771da0eea36b46a154203ffd5d28f9549c16dcd76da6a22",
+ "js/core/ocr.js": "c96372238196068065320d434368a6ed0c3f3884a4763d065e56f285599ea4e4",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
  "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
  "js/core/qr.js": "cfae6a8422802c22ab16cb6c840a85fa3830b2c56c68ff36bc8bd499bdd96043",

@@ -85,9 +85,11 @@ export function labels(lines) {
 }
 /** Soma os votos de cada texto, do mais votado para o menos. */
 const tally = list => { const m = new Map(); for (const [t, n] of list) m.set(t, (m.get(t) || 0) + n); return [...m].sort((a, b) => b[1] - a[1]); };
-/** Dá a cada nome a dosagem que está junto dele. left: dosagens bem lidas, longe de qualquer nome: são de etiquetas por reconhecer. */
+/** Só volume, como "10 ml": é o tamanho da embalagem, não a dosagem. */
+const VOLUME = /^[\d.,]+ ml$/i;
+/** Dá a cada nome a dosagem que está junto dele. Um volume só serve para lá chegar à dosagem completa ("... mg/10 ml") da mesma etiqueta. left: dosagens bem lidas, longe de qualquer nome: são de etiquetas por reconhecer. */
 export function match(names, doses) {
-  const got = names.map(() => ''), dist = names.map(() => Infinity); let left = 0;
+  const got = names.map(() => ''), from = names.map(() => null), dist = names.map(() => Infinity); let left = 0;
   for (const d of doses) {
     let best = -1, min = Infinity;
     names.forEach((n, i) => {
@@ -95,8 +97,13 @@ export function match(names, doses) {
       const { u, v } = seen(n, d);
       if (v > -n.h && v < n.h * 3.5 && Math.abs(u) < (n.w + d.w) / 2 + n.h * 2 && Math.abs(Math.sin((d.a - n.a) / 2)) < 0.3 && Math.hypot(u, v) < min) { best = i; min = Math.hypot(u, v); }
     });
-    if (best < 0) { if (d.conf >= 75 && d.sum >= 150 && !names.some(n => Math.hypot(n.x - d.x, n.y - d.y) < Math.max(n.w, n.h * 5))) left++; } else if (min < dist[best]) { dist[best] = min; got[best] = d.text; }
+    if (best < 0) { if (!VOLUME.test(d.text) && d.conf >= 75 && d.sum >= 150 && !names.some(n => Math.hypot(n.x - d.x, n.y - d.y) < Math.max(n.w, n.h * 5))) left++; } else if (min < dist[best]) { dist[best] = min; got[best] = d.text; from[best] = d; }
   }
+  got.forEach((t, i) => {
+    if (!VOLUME.test(t)) return;
+    const d = from[i], full = doses.filter(o => o.text.endsWith('/' + t) && !from.includes(o) && Math.abs(Math.sin((o.a - d.a) / 2)) < 0.3 && Math.hypot(o.x - d.x, o.y - d.y) < Math.max(o.h, d.h) * 8);
+    got[i] = new Set(full.map(o => o.text)).size === 1 ? full[0].text : '';
+  });
   return { doses: got, left };
 }
 
