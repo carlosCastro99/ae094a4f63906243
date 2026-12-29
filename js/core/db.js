@@ -285,6 +285,10 @@ function mergeFields(a, b) {
     const ids = new Set((n.meals || []).map(m => m.id));
     out.meals = [...(n.meals || []), ...(o.meals || []).filter(m => !ids.has(m.id))];
   }
+  if (o.notes || n.notes) {
+    const ids = new Set((n.notes || []).map(m => m.id));
+    out.notes = [...(n.notes || []), ...(o.notes || []).filter(m => !ids.has(m.id))];
+  }
   if (o.note && n.note && !n.note.includes(o.note)) out.note = n.note + '\n' + o.note;
   return out;
 }

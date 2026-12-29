@@ -1,4 +1,5 @@
 import { all } from '../core/db.js';
+import { dayNotes } from '../core/days.js';
 import { resizeImage, isDate, fmtNum as num, plural } from '../core/util.js';
 import { h, toast, fmtDate, today, addDays, diffDays, btn, field, chip, onChange, LAB_FIELDS, SYMPTOMS, MEASURES, settings, dayLabels, shareFile, fmtSize, icon } from './common.js';
 import { PDFDoc } from './lib/pdf.js';
@@ -104,8 +105,8 @@ export async function collect(from, to, { notes = false } = {}) {
   add('Perguntas por responder', Q.length ? Q.map((q, i) => p(`${i + 1}. ${q.text}`)) : p('Nenhuma.'));
 
   if (notes) {
-    const N = D.filter((d) => d.note?.trim());
-    add('As minhas notas', N.length ? N.map((d) => p(`${dm(d.id)}: ${d.note.trim()}`)) : NONE);
+    const N = D.flatMap((d) => dayNotes(d).map((n) => p(`${dm(d.id)}${n.time ? ` ${n.time}` : ''}: ${n.text.trim()}`)));
+    add('As minhas notas', N.length ? N : NONE);
   }
   const { stay, treat } = dayLabels(to, s, events);
   const intro = [`${sd(from)} a ${sd(to)} (${plural(total, 'dia', 'dias')})`,
