@@ -271,9 +271,22 @@ export async function render(root, [param] = []) {
         toast('Lugar reservado', 'ok'); draw();
       } }] });
   }
+  /** Horário que não é dos habituais: criado à mão, ou aberto antes de o horário habitual mudar. */
+  const isExtra = x => !usual(x.dia).some(y => slotKey(y) === slotKey(x));
+  const booked = x => v.marcacoes.filter(m => active(m) && slotKey(slotOf(m)) === slotKey(x));
+  /** Tira um horário a mais. Só ele: o que estiver por guardar na semana continua por guardar. */
+  async function dropSlot(x) {
+    if (!await confirmSheet({ title: 'Eliminar este horário?', text: `${dayLabel(x.dia)}, das ${x.de} às ${x.ate}. Deixa de aparecer aqui e na página das visitas. O horário habitual não muda.`, ok: 'Eliminar', danger: true })) return;
+    const from = monday(x.dia), to = addDays(from, 6), not = y => slotKey(y) !== slotKey(x), left = v.abertos.filter(y => y.dia >= from && y.dia <= to && not(y)), kept = draft && draft.filter(not);
+    try {
+      if (isSpecial(x)) await visits('especial', { ...x, especial: false });
+      v = await visits('semana', { inicio: from, fim: to, abertos: left });
+    } catch (e) { toast(e.message, 'danger'); return; }
+    draft = kept; draw(); toast('Horário eliminado', 'ok');
+  }
   /** Outras horas para um horário, só neste dia. */
-  function editHours(x) {
-    const own = v.horas.find(o => slotKey(o) === slotKey(x)), who = v.marcacoes.filter(m => active(m) && m.dia === x.dia && m.hora === x.de && m.ate === x.ate).sort(byTime);
+  function editHours(x, only) {
+    const own = ownOf(x), who = v.marcacoes.filter(m => active(m) && m.dia === x.dia && m.hora === x.de && m.ate === x.ate).sort(byTime);
     const from = h('input', { type: 'time', class: 'input', id: 'vis-hde', value: x.de }), to = h('input', { type: 'time', class: 'input', id: 'vis-hate', value: x.ate });
     const save = async novo => {
       if (!novo.de || !novo.ate || novo.de >= novo.ate) { toast('O horário precisa de um início e de um fim mais tarde.', 'warn'); return false; }
@@ -289,17 +302,19 @@ export async function render(root, [param] = []) {
         moved.map(m => btn(`Avisar ${guestOf(m).nome}`, () => tellChange(m), 'btn-block'))) });
       return true;
     };
+    if (only) { save(only); return; }
     sheet({ title: 'Mudar horas', content: h('div', { class: 'stack' }, h('p', null, `Só em ${fmtDate(x.dia)}. O horário habitual e os outros dias ficam iguais.`),
       h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Início'), from), h('label', { class: 'field' }, h('span', null, 'Fim'), to)),
       who.length ? h('p', { class: 'note warn', id: 'vis-hwarn' }, `Já há ${plural(who.length, 'marcação', 'marcações')} neste horário: ${who.map(m => m.nome).join('; ')}. ${who.length > 1 ? 'Passam' : 'Passa'} para as horas novas. As horas de chegada e as sugeridas que ficarem de fora são apagadas.`) : null),
       actions: [{ label: 'Guardar só neste dia', kind: 'primary', onClick: () => save({ de: from.value, ate: to.value }) },
         ...(own ? [{ label: `Repor ${own.base.de} às ${own.base.ate}`, onClick: () => save(own.base) }] : [])] });
   }
-  const ownOf = x => (v.horas || []).find(y => slotKey(y) === slotKey(x)), isSpecial = x => (v.especiais || []).some(y => slotKey(y) === slotKey(x));
+  const ownOf = x => (v.horas || []).find(y => slotKey(y) === slotKey(x) && v.config.janelas.some(j => j.de === y.base.de && j.ate === y.base.ate)), isSpecial = x => (v.especiais || []).some(y => slotKey(y) === slotKey(x));
   const visitsIn = x => v.marcacoes.filter(m => active(m) && clash(x, { dia: m.dia, de: m.hora, ate: m.ate })).sort(byTime);
   /** Tudo o que se pode fazer num horário de um dia, menos abrir e fechar, que se faz na lista. */
   function openSlot(x) {
-    const who = visitsIn(x), own = ownOf(x), full = who.reduce((a, m) => a + m.n, 0) >= v.config.lugares, star = box(isSpecial(x)), gone = over(x);
+    const who = visitsIn(x), own = ownOf(x), full = who.reduce((a, m) => a + m.n, 0) >= v.config.lugares, star = box(isSpecial(x)), gone = over(x), extra = !gone && isExtra(x), mine = booked(x);
+    const near = extra && hasHours(v) ? usual(x.dia).filter(y => clash(x, y)) : [], swap = near.length === 1 && !v.abertos.some(y => slotKey(y) !== slotKey(x) && clash(near[0], y)) ? near[0] : null;
     star.id = 'vis-star';
     star.addEventListener('change', async () => {
       star.disabled = true;
@@ -314,14 +329,21 @@ export async function render(root, [param] = []) {
         h('span', { class: 'small muted sub' }, [people(m.n), m.sugestao ? hint(m.sugestao) : '', m.estado === 'pedido' ? 'por aprovar' : ''].filter(Boolean).join(', '))), chev()))) : h('p', { class: 'muted' }, 'Sem marcações.'),
       hasSpecial(v) && !gone ? h('div', null, tick(star, 'Horário especial'), h('p', { class: 'small muted' }, 'A vaga que sobrar continua a aparecer às outras pessoas, como "depende de validação".')) : null,
       gone ? h('p', { class: 'small muted' }, 'Este horário já passou.') : full ? h('p', { class: 'small muted' }, 'Não há mais lugares neste horário.') : h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: then(() => reserve(x)) }, 'Reservar lugar'),
-      hasHours(v) && !gone ? h('button', { type: 'button', class: 'btn btn-block slot-h', onClick: then(() => editHours(x)) }, 'Mudar horas só neste dia') : null) });
+      hasHours(v) && !gone ? h('button', { type: 'button', class: 'btn btn-block slot-h', onClick: then(() => editHours(x)) }, 'Mudar horas só neste dia') : null,
+      swap ? h('button', { type: 'button', class: 'btn btn-block', id: 'vis-swap', onClick: then(async () => {
+        if (mine.length && !await confirmSheet({ title: 'Passar para o horário habitual?', text: `${mine.map(m => m.nome).join('; ')}: a visita passa a ser das ${swap.de} às ${swap.ate}. As horas de chegada e as sugeridas que ficarem de fora são apagadas.`, ok: 'Passar', cancel: 'Voltar' })) return;
+        editHours(x, { de: swap.de, ate: swap.ate });
+      }) }, `Passar para ${swap.de} às ${swap.ate}`) : null,
+      extra ? mine.length ? h('p', { class: 'small muted' }, 'Para eliminares este horário, elimina primeiro as marcações.') : h('button', { type: 'button', class: 'btn btn-danger btn-block', id: 'vis-drop', onClick: then(() => dropSlot(x)) }, 'Eliminar horário') : null) });
   }
   function drawWeek() {
     const now = today(), first = monday(now), end = addDays(week, 6), n = diffDays(first, week) / 7, open = chosen();
     const slots = dia => { // os horários habituais e os que já estavam abertos com outras horas
       const l = usual(dia);
       for (const x of [...saved(), ...v.marcacoes.filter(active).map(m => ({ dia: m.dia, de: m.hora, ate: m.ate }))]) if (x.dia === dia && !l.some(y => slotKey(y) === slotKey(x))) l.push({ dia, de: x.de, ate: x.ate });
-      return l.filter(x => !hide() || !over(x)).sort((a, b) => a.de.localeCompare(b.de));
+      // Um horário habitual fechado não se mostra ao lado de outro que lhe ocupa as horas.
+      const extra = l.filter(isExtra), taken = x => !isExtra(x) && ![...open, ...saved(), ...v.marcacoes.filter(active).map(slotOf)].some(y => slotKey(y) === slotKey(x)) && extra.some(y => clash(x, y));
+      return l.filter(x => (!hide() || !over(x)) && !taken(x)).sort((a, b) => a.de.localeCompare(b.de));
     };
     const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => !hide() || !dayOver(d));
     const kept = saved().filter(over), ahead = d => usual(d).filter(x => !over(x) && !kept.some(y => clash(x, y))); // o que já passou não muda
@@ -337,6 +359,7 @@ export async function render(root, [param] = []) {
         h('button', { type: 'button', class: 'slot-b', onClick: () => openSlot(x) }, h('span', { class: 'grow' },
           h('span', { class: 'slot-t' }, h('b', null, `${x.de} às ${x.ate}`), star ? h('span', { class: 'tag-s' }, 'Especial') : null),
           h('span', { class: 'small sub' + (who.some(m => m.estado === 'pedido') ? ' wait' : who.length ? '' : ' muted') }, gone ? names || 'Sem visitas' : (on ? '' : who.length ? 'Fechado. ' : 'Fechado') + (names || (on ? 'Livre' : ''))),
+          !own && !gone && isExtra(x) ? h('span', { class: 'small muted sub' }, 'Fora do horário habitual') : null,
           own ? h('span', { class: 'small muted sub' }, `Habitual: ${own.base.de} às ${own.base.ate}`) : null), chev()));
     };
     const dirtyWeek = changed();
