@@ -100,12 +100,50 @@ export const written = (name, site) => {
   });
 };
 
+/** Primeira palavra de nomes como "cloridrato de ...": sozinha não é o nome do medicamento. */
+const SALT = /^(pidolato|cloridrato|bromidrato|sulfato|fosfato|citrato|maleato|fumarato|succinato|tartarato|mesilato|besilato|acetato|gluconato|lactato|carbonato|nitrato|dicloridrato|hidrogenotartarato|valerato|propionato|bissulfato)$/;
+const words = s => (s || '').split(/[\s-]+/).map(flat).filter(w => w.length > 2);
+/** A mesma substância, mesmo que num dos lados falte o sal. Numa combinação têm de ser iguais. */
+const alike = (a, b) => {
+  if (!a || !b || flat(a) === flat(b)) return !!a && !!b;
+  const p = words(a), q = words(b), [few, many] = p.length < q.length ? [p, q] : [q, p];
+  return !/\+/.test(a + b) && few.length > 0 && few.every(w => many.includes(w));
+};
+const beside = (o, s) => { const d = seen(o, s); return Math.abs(d.v) < o.h * 6 && Math.abs(d.u) < Math.max(o.w * 1.2, (o.w + s.w) / 2 + o.h * 2) && Math.abs(Math.sin((o.a - s.a) / 2)) < 0.3; };
+/** Junta os nomes que são da mesma etiqueta. -> um elemento por etiqueta, com parts: os índices dos nomes que juntou. */
+function perLabel(sites) {
+  const all = sites.map((s, i) => ({ ...s, parts: [i] })), gone = new Map();
+  const near = (s, ok) => all.filter(o => o !== s && !gone.has(o) && (beside(o, s) || beside(s, o)) && ok(o)).sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0];
+  // "Sal" + "de substância", lidos em separado
+  for (const s of all) {
+    if (!SALT.test(flat(s.name))) continue;
+    const o = near(s, o => !SALT.test(flat(o.name)) && (alike(o.substance, s.substance) || words(s.substance).includes(flat(o.name))));
+    if (!o) continue;
+    const d = seen(o, s);
+    if (words(o.substance || o.name).includes(flat(o.name)) && (d.u < 0 || d.v < 0)) { o.name = `${s.name} de ${o.name.toLowerCase()}`; o.substance = o.name.toLowerCase(); } // não é uma marca: fica o nome completo
+    o.use ||= s.use; gone.set(s, o);
+  }
+  const bit = (s, o) => { const a = flat(s.name), b = flat(o.name); return a.length >= 4 && b.length > a.length && b.includes(a) && (!s.substance || s.maybe || alike(s.substance, o.substance)); };
+  const plainName = s => flat(s.name) === flat(s.substance);
+  for (const s of all) {
+    if (gone.has(s)) continue;
+    const o = near(s, o => bit(s, o)) // nome cortado na ponta da embalagem: fica o que está completo
+      || near(s, o => flat(o.name) !== flat(s.name) && !bit(o, s) && alike(o.substance, s.substance) && !plainName(o) && (plainName(s) || all.indexOf(o) < all.indexOf(s))); // marca e substância: fica a marca
+    if (o) gone.set(s, o);
+  }
+  for (const s of gone.keys()) { let o = s; while (gone.has(o)) o = gone.get(o); o.parts.push(all.indexOf(s)); }
+  return all.filter(s => !gone.has(s));
+}
+
 /** sites: nomes lidos, já com {name, substance, use}. -> {list, unread}. Conta os sítios iguais. */
 export function group(sites, doses) {
-  // Marca e substância escritas na mesma etiqueta são um só medicamento: fica a marca.
-  const one = sites.filter(s => !sites.some(o => { if (o === s || !s.substance || flat(o.substance) !== flat(s.substance) || flat(o.name) === flat(s.name)) return false; const d = seen(o, s); return Math.abs(d.v) < o.h * 6 && Math.abs(d.u) < o.w * 1.2 && flat(o.name) !== flat(o.substance) && (flat(s.name) === flat(s.substance) || sites.indexOf(o) < sites.indexOf(s)); }));
-  const m = match(one, doses), names = new Map();
-  one.forEach((s, i) => { const k = flat(s.name), g = names.get(k) || { ...s, doses: new Map(), without: 0, at: [] }; g.at.push({ x: s.x, y: s.y, w: s.w, h: s.h, a: s.a, dose: m.doses[i] }); if (m.doses[i]) g.doses.set(m.doses[i], (g.doses.get(m.doses[i]) || 0) + 1); else g.without++; names.set(k, g); });
+  const m = match(sites, doses), names = new Map();
+  for (const s of perLabel(sites)) {
+    const dose = s.parts.map(i => m.doses[i]).find(Boolean) || '', k = flat(s.name), g = names.get(k) || { ...s, doses: new Map(), without: 0, at: [] };
+    g.at.push({ x: s.x, y: s.y, w: s.w, h: s.h, a: s.a, dose });
+    if (dose) g.doses.set(dose, (g.doses.get(dose) || 0) + 1); else g.without++;
+    names.set(k, g);
+  }
   const list = [];
   for (const g of names.values()) {
     const add = (dose, n, without) => list.push({ maybe: !!g.maybe, at: g.doses.size === 1 ? g.at : g.at.filter(p => p.dose === dose), name: g.name, strength: dose, substance: g.substance, use: g.use, qty: `${n} ${n === 1 ? 'unidade' : 'unidades'}`, without });
