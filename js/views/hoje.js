@@ -1,7 +1,8 @@
 import { get, put, update, del, byDate, all, uuid } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, debounce, errorText, releaseUrls } from '../core/util.js';
-import { dayTitles } from '../core/days.js';
+import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, errorText, releaseUrls } from '../core/util.js';
+import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
+import { autosaver } from '../extra/common.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
@@ -27,7 +28,7 @@ const WHOLE_DAY = 'Ao longo do dia';
 
 const emptyDay = id => ({
   id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, boca: null, transito: null },
-  meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, note: ''
+  meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, note: '', notes: []
 });
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
@@ -333,12 +334,47 @@ export async function render(root, [param] = []) {
   }
 
   // ---- notas
-  const saved = h('span', { class: 'small muted', 'aria-live': 'polite' });
-  const note = h('textarea', { class: 'input', placeholder: 'O que quiseres lembrar ou contar ao médico', value: day.note || '', 'aria-label': 'Nota do dia' });
-  const saveNote = debounce(safely(async () => { const v = note.value; await change(d => { d.note = v; }); saved.textContent = 'Nota guardada'; }), 350);
-  note.addEventListener('input', () => { saved.textContent = ''; saveNote(); });
-  note.addEventListener('blur', () => saveNote.flush());
-  const onHide = () => { if (document.hidden) { saveNote.flush(); stopRec && stopRec(); } };
+  const noteBox = h('div', { id: 'notes' });
+  const drawNotes = () => noteBox.replaceChildren(...dayNotes(day).map(n => h('button', { type: 'button', class: 'meal note-row', onClick: () => noteSheet(n) },
+    h('span', { class: 'muted small' }, n.time || 'Sem hora'), h('span', { class: 'grow' }, n.text.trim()))));
+  function noteSheet(edit) {
+    const old = edit && edit.id === OLD_NOTE, id = edit ? edit.id : uuid();
+    const text = h('textarea', { placeholder: 'O que quiseres lembrar ou contar ao médico', value: edit ? edit.text : '', rows: 5, 'aria-label': 'Nota' });
+    const time = h('input', { type: 'time', value: edit ? edit.time : nowTime() }), start = { text: text.value, time: time.value };
+    let removed = false;
+    const write = n => change(d => {
+      if (old) { d.note = n ? n.text : ''; return; }
+      d.notes = d.notes.filter(x => x.id !== id);
+      if (n) d.notes.push({ id, ...n });
+    });
+    // Grava enquanto se escreve, para nada se perder se a app fechar. Um texto vazio só apaga ao concluir.
+    const save = async () => { if (!removed && text.value.trim()) await write({ text: text.value, time: time.value || start.time }); };
+    const auto = autosaver(save);
+    const remove = async () => { removed = true; try { await auto.flush(); await write(null); } catch (e) { removed = false; throw e; } };
+    const sure = () => confirmSheet({ title: 'Apagar esta nota?', text: 'O texto desta nota desaparece.', ok: 'Apagar', danger: true });
+    text.addEventListener('input', auto.touch); time.addEventListener('input', auto.touch);
+    sheet({
+      title: edit ? 'Editar nota' : 'Nova nota', closeLabel: null,
+      content: h('div', { class: 'stack' }, h('div', { class: 'field' }, text), old ? null : h('label', { class: 'field' }, h('span', null, 'Hora'), time)),
+      actions: [{
+        label: 'Concluir', kind: 'primary', onClick: async () => {
+          await auto.flush();
+          if (text.value.trim()) return save(); // se a escrita falhar, o painel fica aberto com o texto
+          if (!edit) return remove();
+          if (await sure()) return remove();
+          await write(start); text.value = start.text; return false;
+        }
+      }, {
+        label: edit ? 'Apagar' : 'Cancelar', kind: edit ? 'danger' : '', onClick: async () => {
+          if ((edit || text.value.trim()) && !await sure()) return false;
+          await remove();
+        }
+      }],
+      onClose: async () => { await auto.stop(); drawNotes(); }
+    });
+    if (!edit) text.focus();
+  }
+  const onHide = () => { if (document.hidden) stopRec && stopRec(); };
   document.addEventListener('visibilitychange', onHide);
 
   const audioBox = h('div', { class: 'stack-s' }), recBox = h('div');
@@ -406,7 +442,8 @@ export async function render(root, [param] = []) {
   const mealCard = h('section', { class: 'card stack' }, h('h2', null, 'Alimentação'), mealBox,
     h('button', { type: 'button', class: 'btn btn-block', id: 'add-meal', onClick: () => mealSheet() }, ico('plus'), 'Juntar refeição'), fluidBox);
   const measCard = h('section', { class: 'card stack-s' }, h('h2', null, 'Medições'), tiles, feverNote());
-  const noteCard = h('section', { class: 'card stack' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Notas'), saved), note, recBox, audioBox);
+  const noteCard = h('section', { class: 'card stack' }, h('h2', null, 'Notas'), noteBox,
+    h('button', { type: 'button', class: 'btn btn-block', id: 'add-note', onClick: () => noteSheet() }, ico('plus'), 'Juntar nota'), recBox, audioBox);
   const body = h('div', { class: 'stack' });
   const layout = () => {
     const bad = day.badDay;
@@ -417,7 +454,7 @@ export async function render(root, [param] = []) {
     body.replaceChildren(...(bad ? [badBox, measCard, noteCard, ...(showAll ? [symCard, mealCard] : [moreBtn]), badBtn] : [badBtn, symCard, measCard, mealCard, noteCard]));
   };
 
-  drawSymptoms(); drawTransit(); drawFluids(); drawRec();
+  drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
   root.append(...head, h('div', { class: 'stack' }, status, guests, late, body));
@@ -427,7 +464,7 @@ export async function render(root, [param] = []) {
     window.removeEventListener('auto:state', onAuto);
     window.removeEventListener('visitas:state', drawGuests);
     document.removeEventListener('visibilitychange', onHide);
-    saveNote.flush(); stopRec && stopRec();
+    stopRec && stopRec();
     releaseUrls(urls);
   };
 }

@@ -290,6 +290,10 @@ function mergeFields(a, b) {
     const l = moodsOf(n), ids = new Set(l.map(m => m.id));
     setMoods(out, [...l, ...moodsOf(o).filter(m => !ids.has(m.id))]);
   }
+  if (o.notes || n.notes) {
+    const ids = new Set((n.notes || []).map(m => m.id));
+    out.notes = [...(n.notes || []), ...(o.notes || []).filter(m => !ids.has(m.id))];
+  }
   if (o.note && n.note && !n.note.includes(o.note)) out.note = n.note + '\n' + o.note;
   return out;
 }

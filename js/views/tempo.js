@@ -1,7 +1,7 @@
 import { all, put, del, uuid, mainPhotosByDate } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
-import { titles } from '../core/days.js';
+import { titles, dayNotes } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 
@@ -77,7 +77,8 @@ function summary(d, measures, s) {
   const temps = measures.filter(m => m.type === 'temp'), w = measures.filter(m => m.type === 'peso').sort((a, b) => a.time.localeCompare(b.time)).pop();
   if (temps.length) { const m = temps.reduce((a, b) => b.value > a.value ? b : a); out.push(`${m.value >= s.feverLimit ? 'febre, ' : 'temperatura '}${fmtMeasure(m)}`); }
   if (w) out.push(fmtMeasure(w));
-  if (d && d.note) out.push(d.note.length > 90 ? d.note.slice(0, 90) + '…' : d.note);
+  const notes = dayNotes(d).map(n => n.text.trim()), text = notes.join('; ');
+  if (notes.length) out.push((notes.length > 1 ? `${notes.length} notas: ` : '') + (text.length > 90 ? text.slice(0, 90) + '…' : text));
   const t = out.join(' · ');
   return t && t[0].toUpperCase() + t.slice(1);
 }

@@ -4,6 +4,7 @@
 import { STORES, all, get, update, mergeAll, markBackedUp, getKey, putKey, delKey, deletedMap, uuid, readBytes } from './db.js';
 import { moodsOf, moodLabel } from './mood.js';
 import { makeZip } from './zip.js';
+import { dayNotes } from './days.js';
 import { localDate, nowTime, fmtNum } from './util.js';
 
 export const FORMAT = 1, ITER = 600000;
@@ -228,7 +229,7 @@ export function csv(rows) {
   return '\ufeff' + [cols.map(cell).join(';'), ...rows.map(r => cols.map(c => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
 }
 const flat = r => {
-  const { updatedAt, meals, moods, ...o } = r, out = {};
+  const { updatedAt, meals, moods, notes, ...o } = r, out = {};
   for (const [k, v] of Object.entries(o)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) for (const [a, b] of Object.entries(v)) out[a] = b;
     else out[k] = Array.isArray(v) ? v.join(' ') : v;
@@ -255,6 +256,8 @@ export async function exportZip(onProgress) {
   if (meals.length) files.push({ name: 'refeicoes.csv', data: csv(meals) });
   const moods = data.days.flatMap(d => moodsOf(d).map(m => ({ data: d.id, hora: m.time, mood: moodLabel(m.v), nota: m.note })));
   if (moods.length) files.push({ name: 'mood.csv', data: csv(moods) });
+  const notes = data.days.flatMap(d => dayNotes(d).map(n => ({ data: d.id, hora: n.time, nota: n.text })));
+  if (notes.length) files.push({ name: 'notas.csv', data: csv(notes) });
   files.unshift({ name: 'dados.json', data: JSON.stringify(data, null, 2) });
   const blob = await makeZip(files, onProgress);
   return new File([blob], `diario-exportacao-${localDate(new Date())}-${nowTime().replace(':', '')}.zip`, { type: 'application/zip' });
