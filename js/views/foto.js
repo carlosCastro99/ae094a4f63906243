@@ -11,15 +11,16 @@ const PK = 'diario-pwa.foto.';
 const pref = { get: (k, d) => { try { return localStorage.getItem(PK + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(PK + k, v); } catch { /* só preferência */ } } };
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
-export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : isDate(params[0]) && params[0] <= today() ? gallery(root, params[0]) : params[0] === 'camara' ? camera(root) : menu(root); }
+export function render(root, params = []) { return params[0] === 'galeria' ? gallery(root) : params[0] === 'outras' ? gallery(root, null, true) : isDate(params[0]) && params[0] <= today() ? gallery(root, params[0]) : params[0] === 'camara' ? camera(root) : menu(root); }
 
 /** Entrada: a câmara só abre quando se pede. */
 async function menu(root) {
-  const n = (await byDate('photos', today())).filter(p => p.kind === 'diaria').length;
+  const photos = await all('photos'), n = photos.filter(p => p.kind === 'diaria' && p.date === today()).length, others = photos.filter(p => p.kind === 'outra').length;
   const opt = (id, href, icon, title, sub) => h('a', { class: 'card opt', id, href }, ico(icon), h('div', null, h('b', null, title), h('span', { class: 'small muted' }, sub)));
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Foto')), h('div', { class: 'stack' },
     opt('go-camera', '#foto/camara', 'camera', 'Tirar foto', n ? `Hoje já tens ${plural(n, 'foto', 'fotos')}` : 'Ainda não tiraste a de hoje'),
-    opt('go-gallery', '#foto/galeria', 'images', 'Ver galeria', 'Ver, importar e escolher a melhor')));
+    opt('go-gallery', '#foto/galeria', 'images', 'Ver galeria', 'As fotos diárias: ver, importar e escolher a melhor'),
+    opt('go-others', '#foto/outras', 'plus', 'Outras fotos', others ? `Já tens ${plural(others, 'foto', 'fotos')}` : 'Momentos, pessoas ou o que quiseres guardar')));
 }
 
 const jpeg = async (blob, date, time) => new File([await withDate(blob, date, time)], `foto-${date}-${time.replace(':', '')}.jpg`, { type: 'image/jpeg' });
@@ -35,6 +36,10 @@ async function saveDaily({ blob, w, h: hh, eyes = null }, date, time, makeMain =
   if (makeMain) await setMainPhoto(p.id, date);
   return p;
 }
+
+/** Outras fotos (kind 'outra'): só guardadas, com legenda. Não contam como foto do dia nem entram no timelapse. */
+const saveOther = ({ blob, w, h: hh }, date, time, caption) => put('photos', { id: uuid(), date, time, kind: 'outra', blob, w, h: hh, caption, backedUp: false, eyes: null });
+const captionInput = (value = '') => h('input', { type: 'text', maxlength: 200, value, placeholder: 'Opcional', autocomplete: 'off' });
 
 // CONVENÇÃO: o ficheiro é guardado tal como os outros te veem (não espelhado), igual às fotos da câmara do iPhone.
 // Vídeo e sobreposição ficam no mesmo contentor .mirror, por isso a foto anterior aparece espelhada como o vídeo.
@@ -205,29 +210,31 @@ async function camera(root) {
 }
 
 // ---------------------------------------------------------------- galeria
-/** Com day, mostra e recebe só as fotos desse dia. */
-async function gallery(root, day = null) {
+/** Com day, mostra e recebe só as fotos desse dia. Com other, as outras fotos em vez das diárias. */
+async function gallery(root, day = null, other = false) {
+  const kind = other ? 'outra' : 'diaria';
   const settings = await getSettings(), events = await all('events');
   let urls = [], gone = false;
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const box = h('div', { class: 'stack' });
-  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'import', onChange: () => { const f = [...input.files]; if (f.length) importer(f, draw, day).finally(() => { input.value = ''; }); } });
+  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'import', onChange: () => { const f = [...input.files]; if (f.length) importer(f, draw, { day, other }).finally(() => { input.value = ''; }); } });
+  const cam = other ? h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, id: 'other-cam', onChange: () => { const f = [...cam.files]; if (f.length) importer(f, draw, { other, fresh: true }).finally(() => { cam.value = ''; }); } }) : null;
   async function draw() {
-    const photos = (await all('photos')).filter(p => p.kind === 'diaria' && (!day || p.date === day));
+    const photos = (await all('photos')).filter(p => p.kind === kind && (!day || p.date === day));
     if (gone) return;
     releaseUrls(urls); urls = [];
     const days = [...new Set(photos.map(p => p.date))].sort().reverse();
     box.replaceChildren(...(days.length ? days.map(d => {
-      const list = photos.filter(p => p.date === d).sort((a, b) => a.time.localeCompare(b.time)), main = mainPhoto([...list]);
+      const list = photos.filter(p => p.date === d).sort((a, b) => a.time.localeCompare(b.time)), main = other ? null : mainPhoto([...list]);
       const t = titles(d, settings, events);
       return h('section', { class: 'stack-s', dataset: { day: d } },
         h('div', null, h('h3', null, fmtDate(d)), h('div', { class: 'small muted' }, [t.n ? t.main : null, t.tr ? t.sub : null].filter(Boolean).join(', '))),
-        list.length > 1 ? h('p', { class: 'small muted' }, 'Toca na estrela da melhor foto. É essa que entra no timelapse.') : null,
-        h('div', { class: 'grid' }, list.map(p => h('div', { class: 'ph-w' }, h('button', { type: 'button', class: 'ph', dataset: { id: p.id }, 'aria-label': `Foto das ${p.time}${p.id === main.id ? ', principal' : ''}`, onClick: () => big(p, p.id === main.id, list.length) },
+        !other && list.length > 1 ? h('p', { class: 'small muted' }, 'Toca na estrela da melhor foto. É essa que entra no timelapse.') : null,
+        h('div', { class: 'grid' }, list.map(p => h('div', { class: 'ph-w' }, h('button', { type: 'button', class: 'ph', dataset: { id: p.id }, 'aria-label': `Foto das ${p.time}${p.id === main?.id ? ', principal' : ''}${p.caption ? ': ' + p.caption : ''}`, onClick: () => big(p, p.id === main?.id, list.length) },
           h('img', { src: url(p.blob), alt: '', loading: 'lazy', decoding: 'async' }),
-          list.length > 1 && p.id === main.id ? h('span', { class: 'tag' }, 'Principal') : null),
-        list.length > 1 ? h('button', { type: 'button', class: 'star', 'aria-pressed': String(p.id === main.id), 'aria-label': `Usar a foto das ${p.time} como principal`, html: icons.star, onClick: async () => { try { await choose(p); await draw(); } catch (e) { toast(errorText(e), 'danger'); } } }) : null))));
-    }) : [h('div', { class: 'card empty' }, day ? 'Ainda não há foto deste dia.' : 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
+          !other && list.length > 1 && p.id === main.id ? h('span', { class: 'tag' }, 'Principal') : null),
+        !other && list.length > 1 ? h('button', { type: 'button', class: 'star', 'aria-pressed': String(p.id === main.id), 'aria-label': `Usar a foto das ${p.time} como principal`, html: icons.star, onClick: async () => { try { await choose(p); await draw(); } catch (e) { toast(errorText(e), 'danger'); } } }) : null))));
+    }) : [h('div', { class: 'card empty' }, other ? 'Ainda não há outras fotos. Tira uma ou escolhe das que já tens.' : day ? 'Ainda não há foto deste dia.' : 'Ainda não há fotos. Tira a de hoje ou importa as que já tens.')]));
   }
   async function big(p, isMain, n) {
     if (!await readBytes('photos', p.id)) return sheet({ title: 'Esta foto não abriu', content: h('div', { class: 'stack-s' },
@@ -236,7 +243,7 @@ async function gallery(root, day = null) {
       h('p', { class: 'note warn' }, 'Não a apagues.')) });
     if (gone) return;
     const u = URL.createObjectURL(p.blob);
-    zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
+    zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: p.caption || `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
   }
   function viewer(p, isMain, n) {
     let file = null;
@@ -245,10 +252,11 @@ async function gallery(root, day = null) {
     const s = sheet({
       title: fmtDate(p.date), onClose: () => URL.revokeObjectURL(u),
       content: h('div', { class: 'stack-s' }, h('img', { class: 'view-img', src: u, alt: `Foto de ${fmtDate(p.date)} às ${p.time}` }),
+        p.caption ? h('p', { id: 'caption' }, p.caption) : null,
         h('p', { class: 'small muted' }, `${p.time}. ${p.backedUp ? 'Já está num backup.' : 'Ainda não está em nenhum backup.'}`)),
       actions: [
-        n > 1 && !isMain && { label: 'Usar como principal deste dia', kind: 'primary', onClick: async () => { await choose(p); await draw(); } },
-        { label: 'Mudar a data', onClick: () => { s.close(); editDate(p); } },
+        !other && n > 1 && !isMain && { label: 'Usar como principal deste dia', kind: 'primary', onClick: async () => { await choose(p); await draw(); } },
+        { label: other ? 'Mudar a legenda ou a data' : 'Mudar a data', onClick: () => { s.close(); editDate(p); } },
         { label: 'Partilhar ou guardar nas Fotografias', onClick: () => { shareFile(file || new File([p.blob], `foto-${p.date}.jpg`, { type: 'image/jpeg' })).catch(e => toast('Não foi possível partilhar: ' + e.message, 'danger')); return false; } },
         { label: 'Apagar', kind: 'danger', onClick: async () => {
           if (!await confirmSheet({ title: 'Apagar esta foto?', text: p.backedUp ? 'Sai deste telemóvel. Continua nos backups que já fizeste.' : 'Esta foto não está em nenhum backup. Se a apagares, não há forma de a recuperar.', ok: 'Apagar a foto', danger: true })) return false;
@@ -257,20 +265,24 @@ async function gallery(root, day = null) {
     });
   }
   function editDate(p) {
-    const d = h('input', { type: 'date', value: p.date, max: today() }), t = h('input', { type: 'time', value: p.time });
+    const d = h('input', { type: 'date', value: p.date, max: today() }), t = h('input', { type: 'time', value: p.time }), cap = other ? captionInput(p.caption) : null;
+    const when = h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Dia'), d), h('label', { class: 'field' }, h('span', null, 'Hora'), t));
     sheet({
-      title: 'Data da foto', content: h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Dia'), d), h('label', { class: 'field' }, h('span', null, 'Hora'), t)),
+      title: other ? 'Legenda e data' : 'Data da foto', content: other ? h('div', { class: 'stack-s' }, h('label', { class: 'field' }, h('span', null, 'Legenda'), cap), when) : when,
       actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
         if (!isDate(d.value) || d.value > today()) { toast('Escolhe uma data até hoje.', 'warn'); return false; }
-        const others = (await byDate('photos', d.value)).some(x => x.kind === 'diaria' && x.id !== p.id);
-        await update('photos', p.id, c => c && ({ ...c, date: d.value, time: t.value || c.time, main: d.value === c.date ? c.main : !others }));
+        if (other) await update('photos', p.id, c => c && ({ ...c, date: d.value, time: t.value || c.time, caption: cap.value.trim() }));
+        else {
+          const others = (await byDate('photos', d.value)).some(x => x.kind === 'diaria' && x.id !== p.id);
+          await update('photos', p.id, c => c && ({ ...c, date: d.value, time: t.value || c.time, main: d.value === c.date ? c.main : !others }));
+        }
         await draw();
       } }]
     });
   }
-  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: day ? (day === today() ? '#hoje' : '#hoje/' + day) : '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, day ? 'Fotos de ' + (day === today() ? 'hoje' : fmtDate(day, 'short')) : 'Galeria')),
-    h('div', { class: 'stack' }, day === today() ? h('a', { class: 'btn btn-primary btn-block', href: '#foto/camara' }, ico('camera'), 'Tirar outra foto') : null, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), day ? 'Adicionar foto a este dia' : 'Importar várias fotos'),
-      h('p', { class: 'small muted' }, day ? 'Se escolheres várias, cada uma vai para o dia em que foi tirada. A app tenta pôr o rosto na posição das outras fotos.' : 'Escolhe várias de uma vez, também de antes do internamento. A data é lida de cada foto. A app tenta pôr o rosto na posição das outras fotos.'), input, box));
+  root.append(h('div', { class: 'page-head' }, h('a', { class: 'back', href: day ? (day === today() ? '#hoje' : '#hoje/' + day) : '#foto', 'aria-label': 'Voltar', html: icons.left }), h('h1', null, other ? 'Outras fotos' : day ? 'Fotos de ' + (day === today() ? 'hoje' : fmtDate(day, 'short')) : 'Galeria')),
+    h('div', { class: 'stack' }, day === today() ? h('a', { class: 'btn btn-primary btn-block', href: '#foto/camara' }, ico('camera'), 'Tirar outra foto') : null, other ? h('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'btn-other-cam', onClick: () => cam.click() }, ico('camera'), 'Tirar foto') : null, h('button', { type: 'button', class: 'btn btn-block', id: 'btn-import', onClick: () => input.click() }, ico('images'), other ? 'Escolher fotos' : day ? 'Adicionar foto a este dia' : 'Importar várias fotos'),
+      h('p', { class: 'small muted' }, other ? 'Podes escolher várias de uma vez. Ficam só aqui e no backup: não contam como foto do dia nem entram no timelapse.' : day ? 'Se escolheres várias, cada uma vai para o dia em que foi tirada. A app tenta pôr o rosto na posição das outras fotos.' : 'Escolhe várias de uma vez, também de antes do internamento. A data é lida de cada foto. A app tenta pôr o rosto na posição das outras fotos.'), input, cam, box));
   await draw();
   return () => { gone = true; releaseUrls(urls); };
 }
@@ -308,14 +320,15 @@ async function framing(file, it, pic, opts, urls) {
   return list.length;
 }
 
-/** Cada foto vai para o dia em que foi tirada. Só abrem para rever as que têm alguma dúvida. Com day e uma só foto, fica nesse dia. */
-async function importer(files, done, day = null) {
+/** Cada foto vai para o dia em que foi tirada. Só abrem para rever as que têm alguma dúvida. Com day e uma só foto, fica nesse dia.
+ *  Com other, entram como outras fotos: sem ajuste ao rosto e com legenda. fresh: acabada de tirar. */
+async function importer(files, done, { day = null, other = false, fresh = false } = {}) {
   const single = files.length === 1;
   const items = [], list = h('div', { class: 'stack' }), info = h('p', { role: 'status' }, 'A ler as fotos');
   const urls = [];
   let reading = true, aborted = false;
   const s = sheet({
-    title: 'Importar fotos', closeLabel: 'Cancelar', onClose: () => { aborted = true; releaseUrls(urls); },
+    title: other ? 'Adicionar fotos' : 'Importar fotos', closeLabel: 'Cancelar', onClose: () => { aborted = true; releaseUrls(urls); },
     content: h('div', { class: 'stack' }, info, list),
     actions: [{ label: 'Guardar fotos', kind: 'primary', onClick: async () => {
       if (reading) return false;
@@ -324,8 +337,11 @@ async function importer(files, done, day = null) {
       let n = 0, lastErr = null;
       for (const x of items.filter(x => !x.skip)) {
         try {
-          const has = (await byDate('photos', x.date.value)).some(p => p.kind === 'diaria');
-          await saveDaily(x.img, x.date.value, x.time.value || '12:00', !has); // não troca a principal já escolhida
+          if (other) await saveOther(x.img, x.date.value, x.time.value || '12:00', x.caption.value.trim());
+          else {
+            const has = (await byDate('photos', x.date.value)).some(p => p.kind === 'diaria');
+            await saveDaily(x.img, x.date.value, x.time.value || '12:00', !has); // não troca a principal já escolhida
+          }
           n++; items.splice(items.indexOf(x), 1); x.row.remove();
         } catch (e) { lastErr = e; if (e.name === 'QuotaExceededError') break; }
       }
@@ -346,19 +362,23 @@ async function importer(files, done, day = null) {
     try {
       const ex = await readExif(f), img = await resizeImage(f, 1600, 0.9);
       const known = ex.date && ex.date <= today(), named = known ? null : nameDate(f.name), guess = isDate(named) && named <= today() ? named : null;
-      const other = day && single && known && ex.date !== day;
-      const start = day && single ? day : known ? ex.date : guess || day || '';
-      const date = h('input', { type: 'date', max: today(), value: start }), time = h('input', { type: 'time', value: known ? ex.time : '12:00' });
-      const dup = known && !other && (await byDate('photos', ex.date)).some(p => p.kind === 'diaria' && p.time === ex.time);
-      const it = { img, date, time, skip: dup }, pic = h('img', { alt: '' }), opts = h('div', { class: 'stack-s' });
-      const n = await framing(f, it, pic, opts, urls);
+      const moved = day && single && known && ex.date !== day;
+      const start = day && single ? day : known ? ex.date : fresh ? today() : guess || day || '';
+      const date = h('input', { type: 'date', max: today(), value: start }), time = h('input', { type: 'time', value: known ? ex.time : fresh ? nowTime() : '12:00' });
+      // Nas outras fotos há várias no mesmo minuto: repetida é a que dá exatamente a mesma imagem.
+      const dup = other ? (await all('photos')).some(p => p.kind === 'outra' && p.w === img.w && p.h === img.h && p.blob.size === img.blob.size)
+        : known && !moved && (await byDate('photos', ex.date)).some(p => p.kind === 'diaria' && p.time === ex.time);
+      const it = { img, date, time, skip: dup, caption: other ? captionInput() : null }, pic = h('img', { alt: '' }), opts = h('div', { class: 'stack-s' });
+      let n = 0;
+      if (other) { const u = URL.createObjectURL(img.blob); urls.push(u); pic.src = u; } else n = await framing(f, it, pic, opts, urls);
       if (aborted) return;
-      const doubt = !known || dup || other || n > 1; // com data certa e um só rosto não há nada a decidir
+      const doubt = !known && !fresh || dup || moved || n > 1; // com data certa e um só rosto não há nada a decidir
       if (doubt) doubts++;
       const when = h('b'), drawWhen = () => { when.textContent = isDate(date.value) ? `${fmtDate(date.value, 'short')}, ${time.value || '12:00'}` : 'Sem data'; };
       date.addEventListener('change', drawWhen); time.addEventListener('change', drawWhen); drawWhen();
-      const hint = h('p', { class: 'small' + (doubt && !(n > 1 && known) ? ' note warn' : ' muted') }, dup ? 'Já existe uma foto deste dia e hora. Não vai ser importada.'
-        : other ? `Esta foto foi tirada a ${fmtDate(ex.date, 'short')}. Se guardares assim, fica em ${fmtDate(day, 'short')}.`
+      const hint = h('p', { class: 'small' + (doubt && !(n > 1 && known) ? ' note warn' : ' muted') }, dup ? (other ? 'Esta foto já está nas outras fotos. Não vai ser importada.' : 'Já existe uma foto deste dia e hora. Não vai ser importada.')
+        : moved ? `Esta foto foi tirada a ${fmtDate(ex.date, 'short')}. Se guardares assim, fica em ${fmtDate(day, 'short')}.`
+        : other && (known || fresh) ? (known ? 'Data lida da foto.' : 'Tirada agora.')
         : known ? (n > 1 ? 'Data lida da foto. Confirma qual é o teu rosto.' : n ? 'Data lida da foto.' : 'Data lida da foto. Não encontrei um rosto, entra sem ajuste.')
         : day && single ? 'Esta foto não traz data. Fica no dia que escolheste.' : guess ? 'A foto não traz data. Usei a do nome do ficheiro: confirma.' : day ? 'Esta foto não traz data. Fica no dia que tinhas aberto: confirma.' : 'Esta foto não traz data. Escolhe o dia.');
       const drop = h('button', { type: 'button', class: 'btn-text', style: { alignSelf: 'flex-start' }, onClick: () => { it.skip = !it.skip; drawDrop(); ready(); } });
@@ -367,10 +387,10 @@ async function importer(files, done, day = null) {
         h('label', { class: 'field' }, h('span', null, 'Dia'), date), h('label', { class: 'field' }, h('span', null, 'Hora'), time)));
       it.more.open = doubt && !dup;
       it.row = h('div', { class: 'imp', dataset: { imp: f.name }, style: { order: doubt ? '0' : '1' } },
-        h('button', { type: 'button', class: 'imp-pic', 'aria-label': 'Ver a foto em grande', onClick: () => zoom({ src: pic.src, title: when.textContent, alt: 'Foto a importar' }) }, pic), h('div', { class: 'stack-s' }, when, hint, it.more, drop));
+        h('button', { type: 'button', class: 'imp-pic', 'aria-label': 'Ver a foto em grande', onClick: () => zoom({ src: pic.src, title: when.textContent, alt: 'Foto a importar' }) }, pic), h('div', { class: 'stack-s' }, when, hint, other ? h('label', { class: 'field' }, h('span', null, 'Legenda'), it.caption) : null, it.more, drop));
       drawDrop(); items.push(it); list.append(it.row);
     } catch (e) { failed++; console.warn(e); list.append(h('p', { class: 'note danger' }, `Não foi possível abrir "${f.name}". Não será importada.`)); }
   }
   reading = false; ready();
-  info.textContent = `${doubts ? `${plural(doubts, 'foto precisa', 'fotos precisam')} da tua atenção: ${doubts === 1 ? 'está' : 'estão'} no início.` : 'Datas lidas das fotos. Podes guardar.'}${failed ? ` ${plural(failed, 'ficheiro não abriu', 'ficheiros não abriram')}.` : ''}`;
+  info.textContent = `${doubts ? `${plural(doubts, 'foto precisa', 'fotos precisam')} da tua atenção: ${doubts === 1 ? 'está' : 'estão'} no início.` : fresh ? 'Podes guardar.' : 'Datas lidas das fotos. Podes guardar.'}${failed ? ` ${plural(failed, 'ficheiro não abriu', 'ficheiros não abriram')}.` : ''}`;
 }
