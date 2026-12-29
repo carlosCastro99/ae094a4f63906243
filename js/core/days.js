@@ -14,4 +14,10 @@ export function titles(date, s, events = []) {
   const sub = tr != null ? `Dia ${tr} de tratamento` : to != null ? (to === 1 ? 'Tratamento amanhã' : `Tratamento em ${plural(to, 'dia', 'dias')}`) : '';
   return { main, sub, n, tr };
 }
+/** Todas as notas escritas do dia, por hora. days.note é a nota única das versões anteriores: fica onde está, sem hora, em primeiro. */
+export const OLD_NOTE = 'antiga';
+export const dayNotes = d => [
+  ...(d?.note?.trim() ? [{ id: OLD_NOTE, time: '', text: d.note }] : []),
+  ...[...(d?.notes || [])].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+];
 export const dayTitles = async (date, s) => titles(date, s, await all('events'));
