@@ -7,7 +7,7 @@ import { PDFDoc } from './lib/pdf.js';
 const n1 = (v) => num(v == null ? null : Math.round(v * 100) / 100);
 const sd = (d) => fmtDate(d, 'short');
 const dm = (d) => sd(d).slice(0, 5);
-const SHORT = { 'Feridas na boca': 'Boca', 'Qualidade do sono': 'Sono' };
+const SHORT = { 'Qualidade do sono': 'Sono' };
 const TRANSIT = { normal: 'normal', preso: 'preso', diarreia: 'diarreia' };
 const EVENT = { tratamento: 'Tratamento', exame: 'Exame', transfusao: 'Transfusão', alta: 'Alta', internamento: 'Internamento', outro: 'Outro' };
 const HM = (a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''));

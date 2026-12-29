@@ -24,7 +24,7 @@ export const MEASURES = {
 // Mesmos nomes e ordem do ecrã Hoje. 3.º valor: o que significa o 10.
 export const SYMPTOMS = [
   ['dor', 'Dor', '10 = a pior'], ['nauseas', 'Náuseas', '10 = as piores'], ['cansaco', 'Cansaço', '10 = o pior'],
-  ['formigueiro', 'Formigueiro', '10 = o pior'], ['boca', 'Feridas na boca', '10 = as piores'],
+  ['formigueiro', 'Formigueiro', '10 = o pior'],
   ['sono', 'Qualidade do sono', '10 = muito bem'], ['humor', 'Humor', '10 = muito bem'],
 ];
 
