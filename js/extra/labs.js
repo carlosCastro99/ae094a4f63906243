@@ -1,5 +1,6 @@
 import { all, get, put, del, uuid } from '../core/db.js';
 import { parseNum, resizeImage, confirmSheet, nowTime } from '../core/util.js';
+import { painsOf } from '../core/dor.js';
 import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, onChange, LAB_FIELDS, SYMPTOMS, settings, pref, setPref } from './common.js';
 import { lineChart, fmtNum } from './lib/chart.js';
 
@@ -37,7 +38,7 @@ export function render(root) {
     const [measures, days] = await Promise.all([all('measures'), all('days')]);
     const labPts = (k) => labs.filter((l) => l.values?.[k] != null).map((l) => ({ date: l.date, value: l.values[k] })).reverse();
     const mPts = (t) => measures.filter((m) => m.type === t).map((m) => ({ date: m.date, time: m.time, value: m.value }));
-    const sPts = (k) => days.filter((d) => d.symptoms?.[k] != null).map((d) => ({ date: d.id, value: d.symptoms[k] }));
+    const sPts = (k) => k === 'dor' ? days.flatMap((d) => painsOf(d).map((m) => ({ date: d.id, time: m.time, value: m.v }))) : days.filter((d) => d.symptoms?.[k] != null).map((d) => ({ date: d.id, value: d.symptoms[k] }));
     const sets = {
       labs: LAB_FIELDS.map((f) => ({ title: f.short || f.label, unit: f.unit, points: labPts(f.key), ref: refs[f.key] })),
       med: [{ title: 'Temperatura', unit: '°C', points: mPts('temp') }, { title: 'Peso', unit: 'kg', points: mPts('peso') }],
