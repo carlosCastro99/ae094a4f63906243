@@ -217,8 +217,8 @@ export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
 }
 
 /** Cópia da folha sem os traços compridos das tabelas, que baralham o leitor. As letras são mais curtas e ficam. */
-function unlined(bytes, W, H) {
-  const out = bytes.slice(), base = bytes.length - W * H, long = Math.max(45, Math.round(Math.max(W, H) / 45));
+function unlined(bytes, W, H, long = Math.max(45, Math.round(Math.max(W, H) / 45))) {
+  const out = bytes.slice(), base = bytes.length - W * H;
   const wipe = (i, step, n, side) => { for (let k = 0; k < n; k++) for (let o = -2; o <= 2; o++) { const q = i + k * step + o * side; if (q >= 0 && q < W * H) out[base + q] = 255; } };
   const scan = (lines, len, step, side) => {
     for (let l = 0; l < lines; l++) for (let k = 0, run = 0; k <= len; k++) {
@@ -264,3 +264,29 @@ export async function readPage(blob, good, { signal, turns = [0, 90, 270, 180] }
     await Promise.allSettled(workers.map(w => w.terminate()));
   }
 }
+
+/** Lê bocados de uma folha já direita, ampliados e sem a tinta azul da caneta. src: a folha, k vezes maior do que a página dos rects [{x, y, w, h}]. -> palavras de cada bocado, da esquerda para a direita */
+export async function readStrips(src, k, rects, zoom, { signal } = {}) {
+  const workers = [], out = [], c = document.createElement('canvas');
+  try {
+    const reader = await newWorker(workers);
+    await reader.setParameters({ tessedit_pageseg_mode: '7' }); // uma só linha
+    for (const r of rects) {
+      abort(signal);
+      const W = c.width = Math.ceil(r.w * zoom), H = c.height = Math.ceil(r.h * zoom), g = c.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
+      g.drawImage(src, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, W, H);
+      const { data: d } = g.getImageData(0, 0, W, H), n = W * H, v = new Uint8Array(n), hist = new Uint32Array(256);
+      for (let i = 0; i < n; i++) hist[v[i] = gray(d, i * 4, 'gray')]++;
+      let paper = 255; for (let s = 0; paper > 0 && s < n * 0.4; paper--) s += hist[paper]; // tom do papel
+      for (let i = 0; i < n; i++) if (isPen(d, i * 4, 20)) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const q = i + y * W + x; if (q >= 0 && q < n) v[q] = paper; }
+      const head = new TextEncoder().encode(`P5\n${W} ${H}\n255\n`), bytes = new Uint8Array(head.length + n);
+      bytes.set(head); bytes.set(v, head.length);
+      const { data } = await reader.recognize(unlined(bytes, W, H, Math.round(45 * zoom)), {}, { blocks: true, text: false });
+      out.push((data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).map(({ text, confidence, bbox: b }) => ({ text, conf: confidence, x: r.x + (b.x0 + b.x1) / 2 / zoom, y: r.y + (b.y0 + b.y1) / 2 / zoom, w: (b.x1 - b.x0) / zoom, h: (b.y1 - b.y0) / zoom })).sort((a, b) => a.x - b.x));
+    }
+    return out;
+  } finally { c.width = c.height = 0; await Promise.allSettled(workers.map(w => w.terminate())); }
+}
+/** Tinta azul de caneta, em RGBA. O papel à sombra também é azulado, mas claro. */
+export const isPen = (d, i, min = 34) => d[i + 2] - d[i] > min && d[i + 2] >= d[i + 1] && d[i] < 165;

@@ -96,12 +96,11 @@
 .x-loupe.right{left:auto;right:8px}
 
 /* ementa */
-.x-menu-week{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-.x-menu-day,.menu-tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-align:left}
-.x-menu-day img{width:100%;height:96px;object-fit:cover;object-position:top;border-radius:8px}
-.menu-tile{flex-direction:row;align-items:center;gap:14px;width:100%;padding:12px 14px;border-color:transparent;border-radius:var(--radius)}
-.menu-tile b{flex:none;font-size:16px}
-.menu-tile img{flex:1;min-width:0;height:96px;object-fit:contain;object-position:right}
+.x-menu-week{display:grid;gap:8px}
+.x-menu-day{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-align:left}
+.x-menu-text{display:grid;gap:4px;line-height:1.35}
+.x-menu-day img{align-self:center;max-width:100%;max-height:150px;border-radius:8px}
+#menu-today .x-menu-day{padding:14px;border-color:transparent;border-radius:var(--radius)}
 .x-menu-edit{position:relative;overflow:hidden;border-radius:10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .x-menu-edit>img{display:block;width:100%;pointer-events:none}
 .x-menu-box,.x-menu-other{position:absolute;box-sizing:border-box}
