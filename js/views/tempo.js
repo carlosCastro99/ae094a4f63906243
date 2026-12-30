@@ -4,6 +4,7 @@ import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, conf
 import { titles, dayNotes } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
 import { moodLabel, dayMood } from '../core/mood.js';
+import { painText } from '../core/dor.js';
 
 export const EVENT_TYPES = [['tratamento', 'Tratamento'], ['exame', 'Exame'], ['transfusao', 'Transfusão'], ['internamento', 'Internamento'], ['alta', 'Alta'], ['outro', 'Outro']];
 const typeLabel = t => (EVENT_TYPES.find(x => x[0] === t) || [, 'Outro'])[1];
@@ -70,7 +71,8 @@ function summary(d, measures, s) {
     if (dayMood(d)) out.push(`mood ${moodLabel(dayMood(d)).toLowerCase()}`);
     if (d.badDay) out.push('dia mau');
     const sy = d.symptoms || {};
-    for (const [k, l] of [['dor', 'dor'], ['nauseas', 'náuseas'], ['cansaco', 'cansaço']]) if (sy[k] != null) out.push(`${l} ${sy[k]}/10`);
+    if (painText(d)) out.push(`dor ${painText(d)}/10`);
+    for (const [k, l] of [['nauseas', 'náuseas'], ['cansaco', 'cansaço']]) if (sy[k] != null) out.push(`${l} ${sy[k]}/10`);
     if (d.meals && d.meals.length) out.push(plural(d.meals.length, 'refeição', 'refeições'));
     if (d.fluidsMl != null) out.push(`${fmtNum(d.fluidsMl)} ml`);
   }
