@@ -1,32 +1,49 @@
 import { all, get, put, del, uuid } from '../core/db.js';
-import { parseNum, resizeImage, confirmSheet, nowTime } from '../core/util.js';
+import { parseNum, confirmSheet, nowTime, releaseUrls } from '../core/util.js';
 import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, onChange, LAB_FIELDS, SYMPTOMS, settings, pref, setPref } from './common.js';
 import { lineChart, fmtNum } from './lib/chart.js';
+import { BLOOD, allExams, examCard, examName, editExam, saveReport, viewPhoto } from './exams.js';
 
 const REFS = 'labRefs';
+const TABS = [['valores', 'Análises'], ['exames', 'Exames'], ['graficos', 'Gráficos']];
 let tab = 'valores', span = 30;
 
-export function render(root) {
-  let alive = true, seq = 0;
+// Valores que não estão em LAB_FIELDS: labs.others = [{ name, unit, value }], com value número ou texto ("negativo").
+const plain = (t) => t.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const otherKey = (o) => `${plain(o.name)}|${o.unit.trim()}`;
+/** Nomes e unidades já usados, sem repetir. */
+const knownOthers = (labs) => [...new Map(labs.flatMap((l) => l.others || []).map((o) => [otherKey(o), { name: o.name, unit: o.unit }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+const labValues = (l) => [...LAB_FIELDS.filter((f) => l.values?.[f.key] != null).map((f) => ({ name: f.short || f.label, unit: f.unit, value: l.values[f.key] })), ...(l.others || [])];
+export const showValue = (v) => (typeof v === 'number' ? fmtNum(v) : v);
+
+export function render(root, [param] = []) {
+  if (TABS.some(([k]) => k === param)) tab = param;
+  let alive = true, seq = 0, urls = [];
   const draw = async () => {
     const my = ++seq;
-    const [labs, s, refs] = await Promise.all([all('labs'), settings(), pref(REFS)]);
+    const [labs, s, refs, exams] = await Promise.all([all('labs'), settings(), pref(REFS), allExams()]);
     if (!alive || my !== seq) return;
     labs.sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || 0) - (a.updatedAt || 0));
     const pick = (t) => () => { tab = t; draw(); };
-    const body = tab === 'valores' ? values(labs) : await charts(labs, s, refs);
+    const body = tab === 'valores' ? values(labs) : tab === 'exames' ? null : await charts(labs, s, refs);
     if (!alive || my !== seq) return;
+    releaseUrls(urls); urls = [];
     root.replaceChildren(h('div', { class: 'stack' },
-      h('div', { class: 'seg' }, chip('Valores', tab === 'valores', pick('valores')), chip('Gráficos', tab === 'graficos', pick('graficos'))), body));
+      h('div', { class: 'seg' }, TABS.map(([k, l]) => chip(l, tab === k, pick(k)))), body || examList(exams)));
   };
+
+  const examList = (exams) => h('div', { class: 'stack' },
+    btn('Adicionar exame', () => editExam(null, draw), 'primary btn-block'),
+    !exams.length && h('p', { class: 'card empty' }, 'Ainda não há exames registados.'),
+    exams.map((e) => examCard(e, urls, draw, openLab(draw))));
 
   const values = (labs) => h('div', { class: 'stack' },
     btn('Adicionar análises', () => editLab(null, draw), 'primary btn-block'),
     !labs.length && h('p', { class: 'card empty' }, 'Ainda não há análises registadas.'),
     labs.map((l) => {
-      const filled = LAB_FIELDS.filter((f) => l.values?.[f.key] != null);
+      const filled = labValues(l);
       return h('section', { class: 'card stack-s' }, h('h2', null, fmtDate(l.date, 'medium')),
-        filled.length ? h('dl', { class: 'x-dl' }, filled.map((f) => h('div', null, h('dt', null, f.short || f.label), h('dd', null, fmtNum(l.values[f.key]), h('span', { class: 'muted small' }, ` ${f.unit}`)))))
+        filled.length ? h('dl', { class: 'x-dl' }, filled.map((f) => h('div', null, h('dt', null, f.name), h('dd', null, showValue(f.value), h('span', { class: 'muted small' }, ` ${f.unit}`)))))
           : h('p', { class: 'muted' }, 'Sem valores escritos.'),
         l.note && h('p', null, l.note),
         h('div', { class: 'x-actions' }, btn('Alterar', () => editLab(l, draw)), l.photoId && btn('Ver relatório', () => viewPhoto(l.photoId))));
@@ -36,10 +53,12 @@ export function render(root) {
   const charts = async (labs, s, refs) => {
     const [measures, days] = await Promise.all([all('measures'), all('days')]);
     const labPts = (k) => labs.filter((l) => l.values?.[k] != null).map((l) => ({ date: l.date, value: l.values[k] })).reverse();
+    const otherPts = (k) => labs.flatMap((l) => (l.others || []).filter((o) => otherKey(o) === k && typeof o.value === 'number').map((o) => ({ date: l.date, value: o.value }))).reverse();
     const mPts = (t) => measures.filter((m) => m.type === t).map((m) => ({ date: m.date, time: m.time, value: m.value }));
     const sPts = (k) => days.filter((d) => d.symptoms?.[k] != null).map((d) => ({ date: d.id, value: d.symptoms[k] }));
     const sets = {
-      labs: LAB_FIELDS.map((f) => ({ title: f.short || f.label, unit: f.unit, points: labPts(f.key), ref: refs[f.key] })),
+      labs: [...LAB_FIELDS.map((f) => ({ title: f.short || f.label, unit: f.unit, points: labPts(f.key), ref: refs[f.key] })),
+        ...knownOthers(labs).map((o) => ({ title: o.name, unit: o.unit, points: otherPts(otherKey(o)) }))],
       med: [{ title: 'Temperatura', unit: '°C', points: mPts('temp') }, { title: 'Peso', unit: 'kg', points: mPts('peso') }],
       sym: SYMPTOMS.map(([k, label, ten]) => ({ title: label, unit: `0 a 10, ${ten}`, points: sPts(k), min: 0, max: 10 })),
     };
@@ -62,8 +81,8 @@ export function render(root) {
       h('h2', { class: 'x-h' }, 'Análises'), draw1(sets.labs));
   };
   draw();
-  const off = onChange(['labs', 'measures', 'days', 'settings'], draw);
-  return () => { alive = false; off(); };
+  const off = onChange(['labs', 'events', 'measures', 'days', 'settings'], draw);
+  return () => { alive = false; off(); releaseUrls(urls); };
 }
 
 /** Campos numéricos com vírgula. Texto que não é número fica à vista e é assinalado, nunca descartado em silêncio. */
@@ -82,13 +101,13 @@ function numInput(value, onValue, label) {
   return { inp, err, check };
 }
 
-export function editLab(l, done) {
-  const cur = l ? { ...l, values: { ...l.values } } : { id: uuid(), date: today(), values: {}, photoId: null, note: '' };
+export function editLab(l, done, day = today()) {
+  const cur = { ...(l || { id: uuid(), date: day, photoId: null, note: '' }), values: { ...l?.values }, others: (l?.others || []).map((o) => ({ ...o })) };
   let removed = false;
-  const has = () => LAB_FIELDS.some((f) => cur.values[f.key] != null) || cur.photoId || cur.note.trim();
+  const has = () => LAB_FIELDS.some((f) => cur.values[f.key] != null) || cur.others.some((o) => o.value != null) || cur.photoId || cur.note?.trim();
   const auto = autosaver(async () => {
     if (removed || (!l && !has())) return;
-    await put('labs', { ...cur, values: Object.fromEntries(LAB_FIELDS.map((f) => [f.key, cur.values[f.key] ?? null])) });
+    await put('labs', { ...cur, values: Object.fromEntries(LAB_FIELDS.map((f) => [f.key, cur.values[f.key] ?? null])), others: cur.others.filter((o) => o.value != null) });
   });
   const inputs = [];
   const rows = LAB_FIELDS.map((f) => {
@@ -96,6 +115,30 @@ export function editLab(l, done) {
     inputs.push(n);
     return h('div', { class: 'field x-lab' }, h('span', null, f.label), h('div', { class: 'x-unit' }, n.inp, h('span', null, f.unit)), n.err, f.hint && h('span', { class: 'hint' }, f.hint));
   });
+  // Outros valores: os nomes já usados aparecem sempre, vazios. Um valor vazio não é guardado.
+  const others = h('div', { class: 'stack-s', id: 'lab-others' });
+  const otherRow = (o) => {
+    const inp = h('input', { type: 'text', autocomplete: 'off', value: showValue(o.value ?? null) ?? '', 'aria-label': [o.name, o.unit && `em ${o.unit}`].filter(Boolean).join(', '), onInput: () => { const t = inp.value.trim(); o.value = t ? parseNum(t) ?? t : null; auto.touch(); } });
+    others.append(h('div', { class: 'field x-lab' }, h('span', null, o.name), h('div', { class: 'x-unit' }, inp, h('span', null, o.unit))));
+    return inp;
+  };
+  cur.others.forEach(otherRow);
+  const addOther = (o) => { const x = { ...o, value: null }; cur.others.push(x); return otherRow(x); };
+  const hasOther = (o) => cur.others.some((x) => otherKey(x) === otherKey(o));
+  all('labs').then((labs) => knownOthers(labs).filter((o) => !hasOther(o)).forEach(addOther)).catch((e) => console.error(e));
+  const newOther = () => {
+    const name = h('input', { type: 'text', autocomplete: 'off' }), unit = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none' });
+    let added = null;
+    sheet({ title: 'Outro valor', closeLabel: null, content: h('div', { class: 'stack' }, field('Nome, como vem no relatório', name), field('Unidade (opcional)', unit, 'Por exemplo: mg/dL')),
+      actions: [{ label: 'Juntar', kind: 'primary', onClick: () => {
+        const o = { name: name.value.trim(), unit: unit.value.trim() };
+        if (!o.name) { toast('Escreve o nome.', 'warn'); name.focus(); return false; }
+        if (LAB_FIELDS.some((f) => [f.label, f.short || f.label].some((x) => plain(x) === plain(o.name)) && (!o.unit || o.unit === f.unit)) || hasOther(o)) { toast('Esse valor já está na lista.', 'warn'); return false; }
+        added = addOther(o);
+      } }, { label: 'Cancelar' }],
+      onClose: () => added?.focus() });
+    name.focus();
+  };
   const date = h('input', { type: 'date', value: cur.date, max: today(), onInput: (e) => { if (e.target.value) { cur.date = e.target.value; auto.touch(); } } });
   const note = h('textarea', { rows: 3, value: cur.note || '', onInput: (e) => { cur.note = e.target.value; auto.touch(); } });
   const photo = h('div', { class: 'stack-s' });
@@ -104,8 +147,7 @@ export function editLab(l, done) {
     if (!f) return;
     try {
       toast('A guardar a fotografia');
-      const img = await resizeImage(f, 2200, 0.88); // mais resolução do que o normal: é para se ler
-      const rec = await put('photos', { id: uuid(), date: cur.date, time: nowTime(), kind: 'relatorio', ...img, backedUp: false, eyes: null });
+      const rec = await saveReport(f, cur.date);
       const old = cur.photoId;
       cur.photoId = rec.id; auto.touch(); await auto.flush();
       if (old) await del('photos', old);
@@ -124,7 +166,7 @@ export function editLab(l, done) {
     title: l ? 'Alterar análises' : 'Novas análises', closeLabel: null,
     content: [field('Data da colheita', date), photo,
       h('p', { class: 'note' }, 'As unidades aqui são fixas. Antes de escrever, confirma no relatório se a unidade é a mesma.'),
-      rows, field('Nota (opcional)', note)],
+      rows, others, btn('Juntar outro valor', newOther, 'block'), field('Nota (opcional)', note)],
     actions: [
       { label: 'Concluir', kind: 'primary', onClick: () => {
         const bad = inputs.find((n) => !n.check());
@@ -146,15 +188,6 @@ export function editLab(l, done) {
   });
 }
 
-async function viewPhoto(id) {
-  const p = await get('photos', id);
-  if (!p?.blob) { toast('A fotografia já não existe', 'warn'); return; }
-  const url = URL.createObjectURL(p.blob);
-  const img = h('img', { src: url, alt: `Relatório de ${fmtDate(p.date, 'medium')}`, class: 'x-report-img' });
-  img.addEventListener('click', () => img.classList.toggle('big'));
-  sheet({ title: 'Relatório', content: [h('p', { class: 'muted small' }, 'Toca na imagem para ampliar.'), h('div', { class: 'x-scroll' }, img)], onClose: () => URL.revokeObjectURL(url) });
-}
-
 async function editRefs(done) {
   const cur = await pref(REFS);
   const auto = autosaver(() => setPref(REFS, Object.fromEntries(LAB_FIELDS.map((f) => [f.key, cur[f.key] || null]))));
@@ -171,4 +204,35 @@ async function editRefs(done) {
     actions: [{ label: 'Concluir', kind: 'primary', onClick: () => { if (inputs.some((n) => !n.check())) { toast('Há um valor que não é um número', 'warn'); return false; } } }],
     onClose: async () => { await auto.stop(); done?.(); },
   });
+}
+
+/** Abre as análises desse dia, ou umas novas. */
+const openLab = (done) => async (date) => editLab((await all('labs')).find((l) => l.date === date) || null, done, date);
+
+/** Cartão do ecrã Hoje, junto das notas: o que foi feito nesse dia, com a hora e uma fotografia. */
+export function dayCard(date) {
+  const box = h('div');
+  let urls = [];
+  const row = async (name, time, sub, photoId, onTap) => {
+    const p = photoId && await get('photos', photoId);
+    const u = p?.blob && URL.createObjectURL(p.blob);
+    if (u) urls.push(u);
+    return h('button', { type: 'button', class: 'meal', onClick: onTap }, u && h('img', { src: u, alt: '' }), h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub)), h('span', { class: 'muted small' }, time));
+  };
+  let seq = 0;
+  const draw = async () => {
+    const my = ++seq;
+    const [labs, exams] = await Promise.all([all('labs'), allExams()]);
+    const old = urls; urls = [];
+    const rows = await Promise.all([...exams.filter((e) => e.date === date).reverse().map((e) => row(examName(e), e.time, e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
+      ...labs.filter((l) => l.date === date).map((l) => row('Análises ao sangue', '', labValues(l).map((v) => `${v.name} ${showValue(v.value)}`).join(', ') || l.note || 'Sem valores escritos', l.photoId, () => editLab(l, draw)))]);
+    releaseUrls(old);
+    if (my === seq) box.replaceChildren(...rows);
+  };
+  const add = (title) => () => editExam(null, draw, { preset: { date, time: date === today() ? nowTime() : '', title }, onResults: openLab(draw) });
+  const el = h('section', { class: 'card stack', id: 'day-exams' }, h('h2', null, 'Exames e colheitas'), box,
+    btn(BLOOD, add(BLOOD), 'block', { id: 'add-blood' }), btn('Outro exame', add(''), 'block', { id: 'add-exam' }),
+    h('a', { class: 'btn-text x-all', href: '#labs/exames' }, 'Ver todos'));
+  draw().catch((e) => console.error(e));
+  return { el, stop: () => { seq++; releaseUrls(urls); } };
 }

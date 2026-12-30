@@ -2,6 +2,7 @@ import { all } from '../core/db.js';
 import { dayNotes } from '../core/days.js';
 import { resizeImage, isDate, fmtNum as num, plural } from '../core/util.js';
 import { h, toast, fmtDate, today, addDays, diffDays, btn, field, chip, onChange, LAB_FIELDS, SYMPTOMS, MEASURES, settings, dayLabels, shareFile, fmtSize, icon } from './common.js';
+import { showValue } from './labs.js';
 import { PDFDoc } from './lib/pdf.js';
 
 const n1 = (v) => num(v == null ? null : Math.round(v * 100) / 100);
@@ -95,6 +96,7 @@ export async function collect(from, to, { notes = false } = {}) {
     const noted = L.filter((l) => l.note);
     add('Análises', used.length && table([{ label: 'Dia', w: 1 }, ...used.map((f) => ({ label: `${f.short || f.label} ${f.unit}`, w: f.label.length > 10 ? 1.75 : 1.5, align: 'right' }))],
       L.map((l) => [dm(l.date), ...used.map((f) => n1(l.values?.[f.key]) || '–')]), { small: true }),
+    L.filter((l) => l.others?.length).map((l) => p(`Outros valores de ${dm(l.date)}: ${l.others.map((o) => [o.name, showValue(o.value), o.unit].filter(Boolean).join(' ')).join('; ')}.`)),
     noted.map((l) => p(`Nota de ${dm(l.date)}: ${l.note}`)), p('Valores copiados à mão do relatório do laboratório.'));
   } else add('Análises', NONE);
 
