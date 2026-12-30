@@ -3,6 +3,7 @@ import { getSettings } from '../core/settings.js';
 import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, errorText, releaseUrls } from '../core/util.js';
 import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
 import { autosaver } from '../extra/common.js';
+import { dayCard } from '../extra/labs.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
@@ -504,6 +505,7 @@ export async function render(root, [param] = []) {
   const measCard = h('section', { class: 'card stack-s' }, h('h2', null, 'Medições'), tiles, feverNote());
   const noteCard = h('section', { class: 'card stack' }, h('h2', null, 'Notas'), noteBox,
     h('button', { type: 'button', class: 'btn btn-block', id: 'add-note', onClick: () => noteSheet() }, ico('plus'), 'Juntar nota'), recBox, audioBox);
+  const exams = dayCard(date), examBox = exams.el;
   const body = h('div', { class: 'stack' });
   const layout = () => {
     const bad = day.badDay;
@@ -511,7 +513,7 @@ export async function render(root, [param] = []) {
     if (bad) drawBad();
     drawMeasures();
     // Reordenar por append mantém os nós vivos: uma gravação em curso não se perde.
-    body.replaceChildren(...(bad ? [badBox, measCard, noteCard, ...(showAll ? [symCard, mealCard] : [moreBtn]), badBtn] : [badBtn, symCard, measCard, mealCard, noteCard]));
+    body.replaceChildren(...(bad ? [badBox, measCard, examBox, noteCard, ...(showAll ? [symCard, mealCard] : [moreBtn]), badBtn] : [badBtn, symCard, measCard, mealCard, examBox, noteCard]));
   };
 
   drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
@@ -525,6 +527,7 @@ export async function render(root, [param] = []) {
     window.removeEventListener('visitas:state', drawGuests);
     document.removeEventListener('visibilitychange', onHide);
     stopRec && stopRec();
+    exams.stop();
     releaseUrls(urls);
   };
 }

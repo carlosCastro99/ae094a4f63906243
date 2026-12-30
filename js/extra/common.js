@@ -42,7 +42,7 @@ export const setPref = (id, patch) => update('settings', id, (cur) => ({ ...(cur
 const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 export const ICONS = {
   meds: svg('<rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-40 12 12)"/><path d="M9.4 9l5.2 6"/>'),
-  labs: svg('<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4 3 2.5L19 8"/>'),
+  labs: svg('<path d="M9 3h6M10 3v6.5L5 18a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-8.5V3M7.7 14.500h8.600"/>'),
   questions: svg('<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>'),
   report: svg('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),
   timelapse: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5 3-5 3z"/>'),
