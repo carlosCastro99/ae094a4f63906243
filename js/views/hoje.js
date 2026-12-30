@@ -10,6 +10,7 @@ import { icons } from '../core/icons.js';
 import { feverAlarm, FEVER_NOTE } from './fever.js';
 import { backupStatus, runBackup } from './backup.js';
 import { getVisits, byTime, shareMood } from '../core/visitas.js';
+import { painsOf, setPains } from '../core/dor.js';
 import { MOODS, moodLabel, face, moodsOf, dayMood, setMoods } from '../core/mood.js';
 
 export const SYMPTOMS = [
@@ -28,7 +29,7 @@ const WHOLE_DAY = 'Ao longo do dia';
 
 const emptyDay = id => ({
   id, symptoms: { dor: null, nauseas: null, cansaco: null, sono: null, humor: null, formigueiro: null, transito: null },
-  meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, note: '', notes: []
+  meals: [], fluidsMl: null, badDay: false, mood: null, moods: null, moodDay: null, dores: null, note: '', notes: []
 });
 const ico = n => h('span', { html: icons[n], style: { display: 'contents' } });
 
@@ -161,12 +162,69 @@ export async function render(root, [param] = []) {
   drawGuests();
 
   // ---- sintomas
-  const pad = (key, val, onPick) => h('div', { class: 'pad', role: 'group', 'aria-label': key },
+  const pad = (key, val, onPick, last) => h('div', { class: 'pad', role: 'group', 'aria-label': key },
     Array.from({ length: 11 }, (_, n) => h('button', { type: 'button', 'aria-pressed': String(val === n), 'aria-label': `${key} ${n}`, onClick: safely(() => onPick(n)) }, n)),
-    h('button', { type: 'button', class: 'clear', disabled: val == null, onClick: safely(() => onPick(null)) }, 'Limpar'));
+    last || h('button', { type: 'button', class: 'clear', disabled: val == null, onClick: safely(() => onPick(null)) }, 'Limpar'));
   const ends = s => h('div', { class: 'ends' }, h('span', null, `0  ${s[2]}`), h('span', null, `10  ${s[3]}`));
   const seg = (label, opts, val, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
     opts.map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(val === v), onClick: safely(() => onPick(val === v ? null : v)) }, l)));
+
+  // ---- dor. Hoje, cada número tocado regista uma mudança, com a hora; o anterior fica guardado.
+  let lastPain = null;
+  const changePains = async fn => { await change(d => setPains(d, fn(painsOf(d)))); drawSymptoms(); if (day.badDay) drawBad(); };
+  /** Devolve false se abriu um painel em vez de registar. */
+  const tapPain = async v => {
+    const l = painsOf(day);
+    if (!isToday) { // num dia anterior não há hora certa: um só valor, sem hora, ou o painel para a escolher
+      if (l.some(m => m.time)) { painSheet(null, v); return false; }
+      await changePains(x => x.length ? [{ ...x[0], v }] : [{ id: uuid(), time: '', v, note: '' }]);
+      return true;
+    }
+    if (v === day.symptoms.dor) { painList(); return false; } // o mesmo número: ver, corrigir ou apagar
+    if (!lastPain || Date.now() - lastPain.at >= FIX) lastPain = { id: uuid(), at: Date.now() }; // logo a seguir corrige o toque
+    const { id } = lastPain, time = nowTime();
+    await changePains(x => x.some(m => m.id === id) ? x.map(m => m.id === id ? { ...m, v } : m) : [...x, { id, time, v, note: '' }]);
+    return true;
+  };
+  const painMore = () => h('button', { type: 'button', class: 'clear', 'aria-label': 'Ver e corrigir a dor deste dia', onClick: () => painList() }, 'Ver');
+  const painLog = () => {
+    const l = painsOf(day);
+    return l.length < 2 ? null : h('div', { class: 'pain-log', role: 'group', 'aria-label': 'Dor ao longo do dia' }, l.map(m =>
+      h('button', { type: 'button', 'aria-label': `Dor ${m.v}${m.time ? ` às ${m.time}` : ', sem hora'}. Ver e corrigir`, onClick: () => painList() }, h('b', null, m.v), m.time || 'antes')));
+  };
+  const logEnd = box => { const x = box.querySelector('.pain-log'); if (x) x.scrollLeft = x.scrollWidth; };
+  function painList() {
+    const l = painsOf(day);
+    const s = sheet({
+      title: isToday ? 'Dor de hoje' : 'Dor, ' + fmtDate(date),
+      content: h('div', { class: 'stack' },
+        l.length ? h('div', { class: 'list', id: 'pain-list' }, l.map(m => h('button', { type: 'button', onClick: () => { s.close(); painSheet(m); } }, h('b', { class: 'pain-v' }, m.v),
+          h('span', { class: 'grow' }, m.note || h('span', { class: 'muted' }, 'Sem nota')), h('span', { class: 'muted' }, m.time || 'Sem hora')))) : h('p', { class: 'muted' }, 'Ainda sem registos de dor neste dia.'),
+        l.length ? h('p', { class: 'small muted' }, 'Toca numa linha para mudar o valor ou a hora, juntar uma nota ou apagar.') : null,
+        h('button', { type: 'button', class: 'btn btn-block', id: 'pain-add', onClick: () => { s.close(); painSheet(); } }, ico('plus'), 'Juntar outra hora'))
+    });
+  }
+  function painSheet(edit, start = null) {
+    let v = edit ? edit.v : start;
+    const pick = h('div'), drawP = () => pick.replaceChildren(pad('Dor', v, n => { v = n; drawP(); }, h('span')), ends(SYMPTOMS[0]));
+    const time = h('input', { type: 'time', value: edit ? edit.time : isToday ? nowTime() : '' }), note = h('input', { type: 'text', value: edit ? edit.note || '' : '', autocomplete: 'off', maxlength: '200', placeholder: 'Opcional, por exemplo: depois do medicamento' });
+    drawP();
+    sheet({
+      title: edit ? 'Editar dor' : 'Juntar dor', onClose: () => { if (!gone) painList(); },
+      content: h('div', { class: 'stack' }, pick, h('label', { class: 'field' }, h('span', null, 'Hora'), time), h('label', { class: 'field' }, h('span', null, 'Nota'), note)),
+      actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
+        if (v == null) { toast('Escolhe um número.', 'warn'); return false; }
+        if (!time.value && !(edit && !edit.time)) { toast('Escolhe a hora.', 'warn'); return false; }
+        const m = { id: edit ? edit.id : uuid(), time: time.value, v, note: note.value.trim() };
+        lastPain = null;
+        await changePains(l => [...l.filter(x => x.id !== m.id), m]);
+      } }, edit && { label: 'Apagar', kind: 'danger', onClick: async () => {
+        if (!await confirmSheet({ title: 'Apagar este registo de dor?', text: `Dor ${edit.v}${edit.time ? `, às ${edit.time}` : ''}.`, ok: 'Apagar', danger: true })) return false;
+        lastPain = null;
+        await changePains(l => l.filter(x => x.id !== edit.id));
+      } }].filter(Boolean)
+    });
+  }
 
   let openSym = null;
   const symBox = h('div');
@@ -177,15 +235,17 @@ export async function render(root, [param] = []) {
         h('button', { type: 'button', class: 'sym-row', 'aria-expanded': String(openSym === k), onClick: () => { openSym = openSym === k ? null : k; drawSymptoms(); } },
           h('span', { class: 'sym-l' }, label), v == null ? null : h('i', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: v * 10 + '%' } })),
           h('span', { class: 'val' + (v == null ? ' none' : '') }, v == null ? 'Por preencher' : `${v} em 10`)),
+        k === 'dor' ? painLog() : null,
         openSym === k ? [pad(label, v, async n => {
-          await setSym(k, n);
+          if (k !== 'dor') await setSym(k, n); else if (!await tapPain(n)) return;
           // Seguir para o próximo por preencher: sete toques bastam para o registo completo.
           const i = SYMPTOMS.findIndex(x => x[0] === k);
           const next = SYMPTOMS.slice(i + 1).find(x => day.symptoms[x[0]] == null);
           openSym = n == null ? k : next ? next[0] : null;
           drawSymptoms();
-        }), ends(s)] : null);
+        }, k === 'dor' ? painMore() : null), ends(s)] : null);
     }));
+    logEnd(symBox);
   };
   const transitBox = h('div', { class: 'stack-s', style: { paddingTop: '14px' } });
   const drawTransit = () => transitBox.replaceChildren(h('div', { class: 'label' }, 'Trânsito intestinal'),
@@ -423,7 +483,7 @@ export async function render(root, [param] = []) {
   let showAll = false;
   const badBox = h('section', { class: 'card stack', id: 'bad' });
   const drawBad = () => {
-    const q = s => h('div', { dataset: { bad: s[0] } }, h('div', { class: 'label', style: { marginBottom: '8px' } }, s[1]), pad(s[1], day.symptoms[s[0]] ?? null, async n => { await setSym(s[0], n); drawBad(); drawSymptoms(); }), ends(s));
+    const q = s => h('div', { dataset: { bad: s[0] } }, h('div', { class: 'label', style: { marginBottom: '8px' } }, s[1]), pad(s[1], day.symptoms[s[0]] ?? null, async n => { if (s[0] === 'dor') return void await tapPain(n); await setSym(s[0], n); drawBad(); drawSymptoms(); }, s[0] === 'dor' ? painMore() : null), s[0] === 'dor' ? painLog() : null, ends(s));
     const whole = day.meals.find(m => m.id === 'dia-' + date);
     badBox.replaceChildren(q(SYMPTOMS[0]), q(SYMPTOMS[1]), h('div', { class: 'stack-s', dataset: { bad: 'comeste' } }, h('div', { class: 'label' }, 'Comeste?'),
       seg('Comeste?', AMOUNTS, whole ? whole.amount : null, async v => {
@@ -435,6 +495,7 @@ export async function render(root, [param] = []) {
         });
         drawBad(); drawMeals();
       })));
+    logEnd(badBox);
   };
   const badBtn = h('button', { type: 'button', class: 'btn btn-block', id: 'badday', onClick: safely(async () => { await change(d => { d.badDay = !d.badDay; }); showAll = false; layout(); }) });
   const moreBtn = h('button', { type: 'button', class: 'btn btn-block', onClick: () => { showAll = true; layout(); } }, 'Mostrar o registo completo');

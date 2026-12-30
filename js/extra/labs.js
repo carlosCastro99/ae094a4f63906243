@@ -1,5 +1,6 @@
 import { all, get, put, del, uuid } from '../core/db.js';
 import { parseNum, confirmSheet, nowTime, releaseUrls } from '../core/util.js';
+import { painsOf } from '../core/dor.js';
 import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, onChange, LAB_FIELDS, SYMPTOMS, settings, pref, setPref } from './common.js';
 import { lineChart, fmtNum } from './lib/chart.js';
 import { BLOOD, allExams, examCard, examName, editExam, saveReport, viewPhoto } from './exams.js';
@@ -55,7 +56,7 @@ export function render(root, [param] = []) {
     const labPts = (k) => labs.filter((l) => l.values?.[k] != null).map((l) => ({ date: l.date, value: l.values[k] })).reverse();
     const otherPts = (k) => labs.flatMap((l) => (l.others || []).filter((o) => otherKey(o) === k && typeof o.value === 'number').map((o) => ({ date: l.date, value: o.value }))).reverse();
     const mPts = (t) => measures.filter((m) => m.type === t).map((m) => ({ date: m.date, time: m.time, value: m.value }));
-    const sPts = (k) => days.filter((d) => d.symptoms?.[k] != null).map((d) => ({ date: d.id, value: d.symptoms[k] }));
+    const sPts = (k) => k === 'dor' ? days.flatMap((d) => painsOf(d).map((m) => ({ date: d.id, time: m.time, value: m.v }))) : days.filter((d) => d.symptoms?.[k] != null).map((d) => ({ date: d.id, value: d.symptoms[k] }));
     const sets = {
       labs: [...LAB_FIELDS.map((f) => ({ title: f.short || f.label, unit: f.unit, points: labPts(f.key), ref: refs[f.key] })),
         ...knownOthers(labs).map((o) => ({ title: o.name, unit: o.unit, points: otherPts(otherKey(o)) }))],

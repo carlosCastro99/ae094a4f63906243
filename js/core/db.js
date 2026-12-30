@@ -7,6 +7,7 @@
 //  - photos e audio: a imagem grava-se uma só vez, com put; os outros campos mudam com update, setMainPhoto e markBackedUp.
 //  - Erros de escrita: a promessa rejeita E é emitido 'db:error' (app.js mostra uma faixa ao utilizador).
 import { moodsOf, setMoods } from './mood.js';
+import { painsOf, setPains } from './dor.js';
 export const STORES = ['settings', 'days', 'measures', 'photos', 'audio', 'events', 'meds', 'doses', 'labs', 'questions'];
 const WITH_DATE = ['measures', 'photos', 'audio', 'events', 'doses', 'labs', 'questions'];
 // Nome com prefixo próprio: a origem (github.io) é partilhada com outros projetos.
@@ -289,6 +290,10 @@ function mergeFields(a, b) {
   if (o.moods || n.moods) { // o dia guardado por uma versão anterior também conta, como um momento
     const l = moodsOf(n), ids = new Set(l.map(m => m.id));
     setMoods(out, [...l, ...moodsOf(o).filter(m => !ids.has(m.id))]);
+  }
+  if (o.dores || n.dores) { // idem para a dor
+    const l = painsOf(n), ids = new Set(l.map(m => m.id));
+    setPains(out, [...l, ...painsOf(o).filter(m => !ids.has(m.id))]);
   }
   if (o.notes || n.notes) {
     const ids = new Set((n.notes || []).map(m => m.id));

@@ -3,6 +3,7 @@
 // Cada parte abre sozinha. As fotos já guardadas entram só como metadados (sem imagem) nos backups incrementais.
 import { STORES, all, get, update, mergeAll, markBackedUp, getKey, putKey, delKey, deletedMap, uuid, readBytes } from './db.js';
 import { moodsOf, moodLabel } from './mood.js';
+import { painsOf } from './dor.js';
 import { makeZip } from './zip.js';
 import { dayNotes } from './days.js';
 import { localDate, nowTime, fmtNum } from './util.js';
@@ -229,7 +230,7 @@ export function csv(rows) {
   return '\ufeff' + [cols.map(cell).join(';'), ...rows.map(r => cols.map(c => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
 }
 const flat = r => {
-  const { updatedAt, meals, moods, notes, others, ...o } = r, out = {};
+  const { updatedAt, meals, moods, dores, notes, others, ...o } = r, out = {};
   for (const [k, v] of Object.entries(o)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) for (const [a, b] of Object.entries(v)) out[a] = b;
     else out[k] = Array.isArray(v) ? v.join(' ') : v;
@@ -256,6 +257,8 @@ export async function exportZip(onProgress) {
   if (meals.length) files.push({ name: 'refeicoes.csv', data: csv(meals) });
   const moods = data.days.flatMap(d => moodsOf(d).map(m => ({ data: d.id, hora: m.time, mood: moodLabel(m.v), nota: m.note })));
   if (moods.length) files.push({ name: 'mood.csv', data: csv(moods) });
+  const pains = data.days.flatMap(d => painsOf(d).map(m => ({ data: d.id, hora: m.time, dor: m.v, nota: m.note })));
+  if (pains.length) files.push({ name: 'dor.csv', data: csv(pains) });
   const notes = data.days.flatMap(d => dayNotes(d).map(n => ({ data: d.id, hora: n.time, nota: n.text })));
   if (notes.length) files.push({ name: 'notas.csv', data: csv(notes) });
   const others = data.labs.flatMap(l => (l.others || []).map(o => ({ data: l.date, nome: o.name, valor: o.value, unidade: o.unit })));

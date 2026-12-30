@@ -1,5 +1,6 @@
 import { all } from '../core/db.js';
 import { dayNotes } from '../core/days.js';
+import { painsOf, painText } from '../core/dor.js';
 import { resizeImage, isDate, fmtNum as num, plural } from '../core/util.js';
 import { h, toast, fmtDate, today, addDays, diffDays, btn, field, chip, onChange, LAB_FIELDS, SYMPTOMS, MEASURES, settings, dayLabels, shareFile, fmtSize, icon } from './common.js';
 import { showValue } from './labs.js';
@@ -40,10 +41,10 @@ export async function collect(from, to, { notes = false } = {}) {
     const present = SYMPTOMS.filter(([k]) => D.some((d) => d.symptoms?.[k] != null));
     const hasTransit = D.some((d) => d.symptoms?.transito);
     const rows = present.map(([k, label]) => {
-      const v = D.filter((d) => d.symptoms?.[k] != null).map((d) => ({ d: d.id, v: d.symptoms[k] }));
-      return [label, of(v.length), String(Math.min(...v.map((x) => x.v))), String(Math.max(...v.map((x) => x.v))), `${v.at(-1).v} (${dm(v.at(-1).d)})`];
+      const v = k === 'dor' ? D.flatMap((d) => painsOf(d).map((m) => ({ d: d.id, v: m.v }))) : D.filter((d) => d.symptoms?.[k] != null).map((d) => ({ d: d.id, v: d.symptoms[k] }));
+      return [label, of(new Set(v.map((x) => x.d)).size), String(Math.min(...v.map((x) => x.v))), String(Math.max(...v.map((x) => x.v))), `${v.at(-1).v} (${dm(v.at(-1).d)})`];
     });
-    const bad = D.filter((d) => d.badDay);
+    const bad = D.filter((d) => d.badDay), varied = D.filter((d) => painsOf(d).length > 1);
     add('Sintomas (escala de 0 a 10)',
       rows.length && table([{ label: 'Sintoma', w: 2.6 }, { label: 'Dias', w: 1.5, align: 'right' }, { label: 'Mínimo', w: 1.3, align: 'right' }, { label: 'Máximo', w: 1.3, align: 'right' }, { label: 'Último', w: 1.9, align: 'right' }], rows),
       p('Na qualidade do sono e no humor, 10 é o melhor. Nos outros, 10 é o pior.'),
@@ -51,8 +52,11 @@ export async function collect(from, to, { notes = false } = {}) {
       bad.length && p(`Marcados como dia difícil: ${bad.map((d) => dm(d.id)).join(', ')}.`),
       { sub: 'Dia a dia' },
       table([{ label: 'Dia', w: 1.2 }, ...present.map(([, l]) => ({ label: SHORT[l] || l, w: l.length === 11 ? 1.85 : 1.3, align: 'right' })), ...(hasTransit ? [{ label: 'Trânsito', w: 1.4, align: 'right' }] : [])],
-        symDays.map((d) => [dm(d.id), ...present.map(([k]) => (d.symptoms?.[k] == null ? '–' : String(d.symptoms[k]))), ...(hasTransit ? [d.symptoms?.transito || '–'] : [])]), { small: true }),
-      p('Um traço quer dizer que não há registo nesse dia.'));
+        symDays.map((d) => [dm(d.id), ...present.map(([k]) => (d.symptoms?.[k] == null ? '–' : k === 'dor' ? painText(d, '-') : String(d.symptoms[k]))), ...(hasTransit ? [d.symptoms?.transito || '–'] : [])]), { small: true }),
+      p('Um traço quer dizer que não há registo nesse dia.'),
+      varied.length && { sub: 'Dor ao longo do dia' },
+      varied.length && p('Só os dias em que a dor mudou.'),
+      varied.map((d) => p(`${dm(d.id)}: ${painsOf(d).map((m) => `${m.v}${m.time ? ` às ${m.time}` : ' (sem hora)'}${notes && m.note ? ` (${m.note})` : ''}`).join('; ')}.`)));
   } else add('Sintomas', NONE);
 
   // Medições
