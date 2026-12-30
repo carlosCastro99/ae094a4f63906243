@@ -1,5 +1,5 @@
 // Visitas: aprovar pedidos, abrir horários semana a semana, reservar lugares e dar um link a cada pessoa. Quem visita usa uma página à parte, servida pelo script do Google.
-import { getVisits, visits, linkOf, active, byTime, hasEntry, hasMood, shareMood, hasEnglish, hasHours, hasSpecial, entryCode } from '../core/visitas.js';
+import { getVisits, visits, linkOf, active, byTime, hasEntry, hasMood, shareMood, hasEnglish, hasHours, hasSpecial, hasReason, entryCode } from '../core/visitas.js';
 import { getAuto } from '../core/auto.js';
 import { h, toast, sheet, confirmSheet, diffDays, today, nowTime, addDays, fmtDate, plural, errorText } from '../core/util.js';
 import { copyText } from '../core/errlog.js';
@@ -67,7 +67,30 @@ export async function render(root, [param] = []) {
   };
 
   // ---- pedidos e marcações
+  /** Cancela uma visita, ou recusa um pedido, de quem tem link. A justificação vai na mensagem e aparece no link. */
+  function cancel(m) {
+    const refuse = m.estado === 'pedido', g = guestOf(m), en = g.lingua === 'en';
+    const why = h('textarea', { id: 'vis-why', maxlength: '300', rows: '3', placeholder: 'Opcional', lang: en ? 'en' : 'pt-PT' });
+    sheet({ title: refuse ? 'Recusar pedido' : 'Cancelar visita', closeLabel: 'Voltar', content: h('div', { class: 'stack' },
+      h('p', null, `${m.nome} (${people(m.n)}), ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. O lugar fica livre.`),
+      h('label', { class: 'field' }, h('span', null, 'Justificação'), why, h('span', { class: 'hint' }, `${en ? `Escreve em inglês: ${g.nome} recebe a mensagem nessa língua. ` : ''}${hasReason(v) ? 'Vai na mensagem e aparece no link da pessoa.' : 'Vai na mensagem. Para aparecer também no link, atualiza o script do Google.'}`))),
+    actions: [{ label: refuse ? 'Recusar pedido' : 'Cancelar visita', kind: 'danger', onClick: async () => {
+      const motivo = why.value.trim(), url = await linkOf(g);
+      try { await act('eliminar', { id: m.id, motivo }); } catch (e) { toast(e.message, 'danger'); return false; }
+      sheet({ title: refuse ? 'Pedido recusado' : 'Visita cancelada', closeLabel: 'Agora não', content: h('p', null, `${g.nome} só vê a mudança se abrir o link. Envia-lhe uma mensagem a avisar.`),
+        actions: [{ label: refuse ? 'Enviar resposta' : 'Enviar cancelamento', kind: 'primary', onClick: () => tellCancel(m, g, url, motivo) }] }); // fica aberto se desistir de partilhar
+    } }] });
+  }
+  const tellCancel = (m, g, url, why) => {
+    const refuse = m.estado === 'pedido';
+    if (g.lingua === 'en') {
+      const day = new Date(m.dia + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+      return send(`Hello, ${g.nome}. ${refuse ? 'Your request to visit' : 'Your visit'} on ${day}, from ${m.hora} to ${m.ate}, ${refuse ? 'could not be accepted' : 'has been cancelled'}.${why ? `\nReason: ${why}` : ''}\nYou can choose another time in your link: ${url}`);
+    }
+    return send(`Olá, ${g.nome}. ${refuse ? 'O teu pedido de visita' : 'A tua visita'} de ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}, ${refuse ? 'não pôde ser aceite' : 'foi cancelada'}.${why ? `\nMotivo: ${why}` : ''}\nPodes escolher outra hora no teu link: ${url}`);
+  };
   const remove = async m => {
+    if (active(m) && m.dia >= today() && guestOf(m)) { cancel(m); return; }
     const refuse = m.estado === 'pedido', gone = !active(m) || m.dia < today();
     if (!await confirmSheet({ title: refuse ? 'Recusar este pedido?' : 'Eliminar esta marcação?', danger: true, ok: refuse ? 'Recusar' : 'Eliminar', cancel: 'Voltar',
       text: `${m.nome}, ${fmtDate(m.dia)}, das ${m.hora} às ${m.ate}. ${gone ? 'Só sai da tua lista.' : m.reserva ? 'O lugar fica livre.' : 'O lugar fica livre. A pessoa só vê a mudança se abrir o link dela: avisa-a tu também.'}` })) return;
@@ -76,8 +99,8 @@ export async function render(root, [param] = []) {
   // ---- aprovar e avisar a pessoa
   const guestOf = m => v.convidados.find(x => x.id === m.convite);
   const send = async text => {
-    if (!navigator.share) { toast(await copyText(text) ? 'Mensagem copiada' : 'Não foi possível copiar', 'ok'); return; }
-    try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+    if (!navigator.share) { toast(await copyText(text) ? 'Mensagem copiada' : 'Não foi possível copiar', 'ok'); return true; }
+    try { await navigator.share({ text }); return true; } catch (e) { if (e.name !== 'AbortError') throw e; return false; }
   };
   const tell = async m => {
     const g = guestOf(m), url = await linkOf(g), rules = v.config.regras || v.config.regrasEn;
@@ -139,7 +162,7 @@ export async function render(root, [param] = []) {
       : null,
     m.estado === 'ok' && m.dia >= today() && guestOf(m) ? btn('Enviar confirmação', () => tell(m), 'btn-primary btn-block') : null,
     m.estado === 'ok' && m.dia >= today() && hasSpecial(v) ? btn(m.sugestao ? 'Mudar hora sugerida' : 'Sugerir hora', () => approve(m), 'btn-block') : null,
-    m.estado === 'pedido' && m.dia >= today() ? null : btn('Eliminar marcação', () => remove(m), 'btn-danger btn-block'));
+    m.estado === 'pedido' && m.dia >= today() ? null : btn(active(m) && m.dia >= today() && guestOf(m) ? 'Cancelar visita' : 'Eliminar marcação', () => remove(m), 'btn-danger btn-block'));
   const openVisit = m => { detail = sheet({ title: m.estado === 'pedido' ? 'Pedido de visita' : 'Visita', content: card(m), onClose: () => { detail = null; } }); };
   /** Lista compacta: uma linha por visita. Os botões estão no painel que abre ao tocar. */
   const compact = l => [...new Set(l.map(m => m.dia))].map(d => dayRow(d, l.filter(m => m.dia === d).map(m => h('button', { type: 'button', class: 'slot-b', dataset: { visita: m.id }, onClick: () => openVisit(m) },

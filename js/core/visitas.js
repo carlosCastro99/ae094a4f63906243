@@ -29,6 +29,8 @@ export const hasHours = v => Array.isArray(v.horas);
 export const hasEnglish = v => !!v.config && v.config.regrasEn !== undefined;
 /** O script já sabe mostrar o mood do dia? */
 export const hasMood = v => !!v.config && v.config.mood !== undefined;
+/** O script já mostra no link a justificação de um cancelamento? */
+export const hasReason = v => v.motivos === true;
 export const linkOf = async guest => `${(await getAuto()).url}?v=${guest.codigo}`;
 
 /** acao: '', 'config', 'semana', 'horas', 'especial', 'mood', 'reservar', 'pessoa', 'qr', 'mudar', 'eliminar'. Devolve sempre o estado completo e guarda-o. */

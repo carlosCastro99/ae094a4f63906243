@@ -327,7 +327,7 @@ function guardarMood_(p, c, m) {
 /** O que a pessoa pode ver da sua própria marcação. O QR code de entrada só sai daqui com a visita confirmada e ainda por acontecer. */
 function publica_(m, p) {
   return { ok: true, id: m.id, nome: m.nome, pessoas: m.pessoas || [], n: m.n, dia: m.dia, hora: m.hora, ate: m.ate, estado: m.estado,
-    sugestao: (m.estado === 'ok' && m.sugestao) || null, qr: m.estado === 'ok' && m.dia >= agora_(config_(p)).dia ? lerQr_(p) : '' };
+    sugestao: (m.estado === 'ok' && m.sugestao) || null, motivo: (m.estado === 'cancelada' && m.motivo) || '', qr: m.estado === 'ok' && m.dia >= agora_(config_(p)).dia ? lerQr_(p) : '' };
 }
 
 function lerQr_(p) {
@@ -462,11 +462,12 @@ function visitas_(m, p) {
     } else if (m.acao === 'visitas-eliminar') { // sai da lista do dono; o link da pessoa continua a dizer que foi cancelada
       var x = JSON.parse((ID.test(m.id) && p.getProperty('v:' + m.id)) || 'null');
       if (!x) erro = 'desapareceu';
-      else { if (ativa_(x)) x.estado = 'cancelada'; x.oculta = true; p.setProperty('v:' + x.id, JSON.stringify(x)); }
+      else if (m.motivo !== undefined && !(typeof m.motivo === 'string' && m.motivo.length <= 300)) erro = 'formato';
+      else { if (ativa_(x)) { x.estado = 'cancelada'; if (m.motivo) x.motivo = m.motivo; } x.oculta = true; p.setProperty('v:' + x.id, JSON.stringify(x)); }
     } else if (m.acao !== 'visitas') erro = 'formato';
     if (erro) return { ok: false, error: erro };
     limparVisitas_(p, c);
-    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), especiais: especiais_(p), mood: mood_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'),
+    return { ok: true, config: config_(p), convidados: convidados_(p).map(function (x) { return { id: x.id, nome: x.nome, codigo: x.codigo, lingua: x.lingua || '' }; }), abertos: abertos_(p), horas: horasDoDia_(p), especiais: especiais_(p), mood: mood_(p), push: !!p.getProperty('lembretes'), qr: !!p.getProperty('q:0'), motivos: true,
       marcacoes: marcacoes_(p).filter(function (x) { return !x.oculta; }).map(function (x) { return { id: x.id, nome: x.nome, pessoas: x.pessoas || [], n: x.n, dia: x.dia, hora: x.hora, ate: x.ate, estado: x.estado, reserva: !!x.reserva, convite: x.convite || '', sugestao: x.sugestao || null }; }) };
   });
 }
@@ -897,7 +898,8 @@ function minha(x, agora) {
   (x.pessoas.length ? x.pessoas : [{ nome: x.nome + (x.n > 1 ? ' (' + pessoas(x.n) + ')' : ''), chegada: '' }]).forEach(function (q) { lista.append(el('li', null, el('b', null, q.nome), q.chegada ? el('span', null, L('chega às ', 'arrives at ') + q.chegada) : '')); });
   mostrar(
     el('section', null, ic('badge ' + T[2], T[3]), el('div', null, el('p', { 'class': 'big' }, maiuscula(longa(x.dia))), el('p', null, das(x.hora, x.ate))),
-      x.sugestao ? el('div', { 'class': 'note', id: 'sugestao' }, el('b', null, L('Vem ', 'Please come ') + sugeridas(x.sugestao)), el('div', null, L('É a hora sugerida por quem vais visitar.', 'This is the time suggested by the person you are visiting.'))) : '', lista),
+      x.sugestao ? el('div', { 'class': 'note', id: 'sugestao' }, el('b', null, L('Vem ', 'Please come ') + sugeridas(x.sugestao)), el('div', null, L('É a hora sugerida por quem vais visitar.', 'This is the time suggested by the person you are visiting.'))) : '',
+      x.motivo ? el('div', { 'class': 'note', id: 'motivo' }, el('b', null, L('Motivo', 'Reason')), el('div', { style: 'white-space:pre-line' }, x.motivo)) : '', lista),
     entrada(x), ativa ? regras() : '',
     ativa ? el('p', { 'class': 'note' }, 
       L((x.estado === 'pedido' ? 'Para veres a resposta, abre' : 'Para confirmares que a visita se mantém, abre') + ' outra vez o link que recebeste. Fá-lo antes de saíres de casa, porque esta página não envia avisos. O link é só teu: não o partilhes.',
