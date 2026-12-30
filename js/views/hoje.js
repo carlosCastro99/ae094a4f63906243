@@ -4,6 +4,7 @@ import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, 
 import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
 import { autosaver } from '../extra/common.js';
 import { dayCard } from '../extra/labs.js';
+import { dayThumb } from '../extra/ementa.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
@@ -160,6 +161,14 @@ export async function render(root, [param] = []) {
   };
   window.addEventListener('visitas:state', drawGuests);
   drawGuests();
+
+  // ---- ementa: o retângulo deste dia na folha da semana. Aparece depois do resto, para não atrasar o ecrã.
+  const menuBox = h('div', { id: 'menu-today', hidden: true });
+  const drawMenu = async () => {
+    const el = await dayThumb(date, urls, null, 'menu-tile');
+    if (gone || !el) return;
+    el.querySelector('b').textContent = 'Ementa'; menuBox.replaceChildren(el); menuBox.hidden = false;
+  };
 
   // ---- sintomas
   const pad = (key, val, onPick, last) => h('div', { class: 'pad', role: 'group', 'aria-label': key },
@@ -519,7 +528,9 @@ export async function render(root, [param] = []) {
   drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
-  root.append(...head, h('div', { class: 'stack' }, status, guests, late, body));
+  root.append(...head, h('div', { class: 'stack' }, status, guests, menuBox, late, body));
+
+  drawMenu().catch(e => console.warn('ementa', e));
 
   return () => {
     gone = true;

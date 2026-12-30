@@ -15,6 +15,7 @@ const lazy = (title, icon, load) => ({
 export const views = {
   meds: lazy('Medicação', ICONS.meds, () => import('./meds.js')),
   labs: lazy('Exames e análises', ICONS.labs, () => import('./labs.js')),
+  ementa: lazy('Ementa da semana', ICONS.ementa, () => import('./ementa.js')),
   questions: lazy('Perguntas à equipa', ICONS.questions, () => import('./questions.js')),
   report: lazy('Resumo e PDF', ICONS.report, () => import('./report.js')),
   timelapse: lazy('Timelapse', ICONS.timelapse, () => import('./timelapse.js')),

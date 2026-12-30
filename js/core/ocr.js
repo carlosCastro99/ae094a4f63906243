@@ -149,17 +149,21 @@ export function spots(lines, max = 40) {
   return out;
 }
 
+/** Leitor pronto a usar. Junta-se a list logo que existe, para quem chama o fechar no fim. */
+async function newWorker(list) {
+  const { default: T } = await import('../../vendor/ocr/tesseract.esm.min.js');
+  const w = await T.createWorker('por', 1, { workerPath: DIR + 'worker.min.js', workerBlobURL: false, corePath: DIR + 'tesseract-core-simd-lstm.js', langPath: DIR.replace(/\/$/, ''), gzip: true, cacheMethod: 'none' });
+  list.push(w);
+  await w.setParameters({ tessedit_pageseg_mode: '11', debug_file: '/dev/null' }); // texto solto, sem ordem
+  return w;
+}
+
 /** Lê a foto toda. -> {names, doses, W, H, reads}: nomes e dosagens com o texto e o sítio, numa foto de W por H. onProgress recebe de 0 a 1. */
 export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
   const url = URL.createObjectURL(blob), img = new Image(), canvas = document.createElement('canvas'), workers = [], ready = new Map();
   try {
     img.src = url; await img.decode();
-    const { default: T } = await import('../../vendor/ocr/tesseract.esm.min.js');
-    const start = async () => {
-      const w = await T.createWorker('por', 1, { workerPath: DIR + 'worker.min.js', workerBlobURL: false, corePath: DIR + 'tesseract-core-simd-lstm.js', langPath: DIR.replace(/\/$/, ''), gzip: true, cacheMethod: 'none' });
-      workers.push(w);
-      await w.setParameters({ tessedit_pageseg_mode: '11', debug_file: '/dev/null' }); // texto solto, sem ordem
-    };
+    const start = () => newWorker(workers);
     await Promise.all([start(), start()]);
     const fit = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), W = Math.round(img.naturalWidth * fit), H = Math.round(img.naturalHeight * fit);
     const source = (mode, flat) => { const k = mode + flat; if (!ready.has(k)) ready.set(k, prepare(img, W, H, mode, flat)); return ready.get(k); };
@@ -207,6 +211,55 @@ export async function readLabels(blob, { signal, onProgress = () => {} } = {}) {
     return { ...got, W, H, reads: { scan: first.length, spots: places.length, again: weak.length } };
   } finally {
     for (const c of [canvas, ...ready.values()]) c.width = c.height = 0;
+    URL.revokeObjectURL(url);
+    await Promise.allSettled(workers.map(w => w.terminate()));
+  }
+}
+
+/** Cópia da folha sem os traços compridos das tabelas, que baralham o leitor. As letras são mais curtas e ficam. */
+function unlined(bytes, W, H) {
+  const out = bytes.slice(), base = bytes.length - W * H, long = Math.max(45, Math.round(Math.max(W, H) / 45));
+  const wipe = (i, step, n, side) => { for (let k = 0; k < n; k++) for (let o = -2; o <= 2; o++) { const q = i + k * step + o * side; if (q >= 0 && q < W * H) out[base + q] = 255; } };
+  const scan = (lines, len, step, side) => {
+    for (let l = 0; l < lines; l++) for (let k = 0, run = 0; k <= len; k++) {
+      if (k < len && bytes[base + l * side + k * step] < 170) run++;
+      else { if (run >= long) wipe(l * side + (k - run) * step, step, run, side); run = 0; }
+    }
+  };
+  scan(H, W, 1, W); scan(W, H, W, 1);
+  return out;
+}
+/**
+ * Lê uma folha inteira, já direita ou deitada. good(words) diz se o lado está certo; sem nenhum lado bom, fica como está.
+ * -> {turn: graus a rodar para a direita, tilt: inclinação das linhas em radianos, words: [{text, conf, x, y, w, h}] com o centro, W, H, gray}
+ * gray: a folha a cinzento com o fundo descontado, um byte por ponto, já no lado escolhido.
+ */
+export async function readPage(blob, good, { signal, turns = [0, 90, 270, 180] } = {}) {
+  const url = URL.createObjectURL(blob), img = new Image(), canvas = document.createElement('canvas'), workers = []; let src = null;
+  try {
+    img.src = url; await img.decode();
+    const fit = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * fit), h = Math.round(img.naturalHeight * fit);
+    src = prepare(img, w, h, 'gray', true);
+    const reader = await newWorker(workers);
+    let first = null;
+    for (const turn of turns) {
+      abort(signal);
+      const side = turn % 180 !== 0, t = turned(src, { x: w / 2, y: h / 2, w: side ? h : w, h: side ? w : h, zoom: 1, a: turn * Math.PI / 180 }, canvas);
+      const { data } = await reader.recognize(unlined(t.bytes, t.W, t.H), {}, { blocks: true, text: false }), slopes = [];
+      const words = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => {
+        const ws = l.words.map(({ text, confidence, bbox: b }) => ({ text, conf: confidence, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: b.x1 - b.x0, h: b.y1 - b.y0 })), p = ws[0], q = ws[ws.length - 1];
+        if (l.baseline && l.bbox.x1 - l.bbox.x0 > t.W * 0.06 && l.words.every(x => x.confidence > 50)) slopes.push(Math.atan2(l.baseline.y1 - l.baseline.y0, l.baseline.x1 - l.baseline.x0));
+        else if (p && q.x - p.x > t.W * 0.15) slopes.push(Math.atan2(q.y - p.y, q.x - p.x));
+        return ws;
+      });
+      slopes.sort((a, b) => a - b);
+      const out = { turn, tilt: slopes[slopes.length >> 1] || 0, words, W: t.W, H: t.H, gray: t.bytes.subarray(t.bytes.length - t.W * t.H) };
+      if (good(words)) return out;
+      first ||= out;
+    }
+    return first;
+  } finally {
+    canvas.width = canvas.height = 0; if (src) src.width = src.height = 0;
     URL.revokeObjectURL(url);
     await Promise.allSettled(workers.map(w => w.terminate()));
   }
