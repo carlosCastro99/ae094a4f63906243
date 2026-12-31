@@ -43,6 +43,7 @@ const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 export const ICONS = {
   meds: svg('<rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-40 12 12)"/><path d="M9.4 9l5.2 6"/>'),
   labs: svg('<path d="M9 3h6M10 3v6.5L5 18a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-8.5V3M7.7 14.500h8.600"/>'),
+  altas: svg('<path d="M3.500 11.500 12 4l8.500 7.500M6 9.500V20h12V9.500M10 20v-5.500h4V20"/>'),
   questions: svg('<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>'),
   ementa: svg('<path d="M7 3v7a2.500 2.500 0 0 1-5 0V3M4.500 3v18M20 21V3c-3 1-4.500 4-4.500 8.500H20"/>'),
   report: svg('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),

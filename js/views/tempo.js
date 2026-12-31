@@ -1,14 +1,14 @@
 import { all, put, del, uuid, mainPhotosByDate } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
-import { titles, dayNotes } from '../core/days.js';
+import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
 import { editExam } from '../extra/exams.js';
+import { editorOf } from '../extra/altas.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 import { painText } from '../core/dor.js';
 
 export const EVENT_TYPES = [['tratamento', 'Tratamento'], ['exame', 'Exame'], ['transfusao', 'Transfusão'], ['internamento', 'Internamento'], ['alta', 'Alta'], ['outro', 'Outro']];
-const typeLabel = t => (EVENT_TYPES.find(x => x[0] === t) || [, 'Outro'])[1];
 
 export async function render(root) {
   let urls = [], gone = false;
@@ -21,6 +21,8 @@ export async function render(root) {
     const byId = new Map(days.map(d => [d.id, d])), mains = mainPhotosByDate(photos), mm = group(measures), ee = group(events), ll = group(labs);
     const set = new Set([today(), ...byId.keys(), ...mm.keys(), ...ee.keys(), ...ll.keys(), ...mains.keys()]);
     if (s.treatmentDate) set.add(s.treatmentDate);
+    const leave = currentLeave(events), back = leave && leave.temp && leave.back >= today() ? leave.back : null;
+    if (back) set.add(back);
     if (s.admissionDate) for (let d = s.admissionDate, i = 0; d <= today() && i < 4000; d = addDays(d, 1), i++) set.add(d);
     list.replaceChildren(...[...set].sort().reverse().map(d => {
       const t = titles(d, s, events), ph = mains.get(d), sum = summary(byId.get(d), mm.get(d) || [], s, ll.has(d)), future = d > today();
@@ -33,11 +35,12 @@ export async function render(root) {
       const marks = [];
       if (d === s.admissionDate) marks.push('Início do internamento');
       if (d === s.treatmentDate) marks.push('Início do tratamento');
+      if (d === back) marks.push('Regresso previsto ao hospital' + (leave.backTime ? `, ${leave.backTime}` : ''));
       return h('li', { class: marks.length ? 'key' : '', dataset: { date: d } }, h('div', { class: 'card' },
         future ? h('div', { class: 'tl-top' }, body) : h('a', { class: 'tl-top', href: '#hoje/' + d }, body),
         marks.map(m => h('div', { class: 'tl-ev' }, h('b', null, m))),
-        (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('button', { type: 'button', class: 'tl-ev', onClick: () => e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
-          h('span', { class: 'grow' }, h('b', null, e.title || typeLabel(e.type)), h('span', { class: 'small muted' }, [e.title ? typeLabel(e.type) : null, e.time, e.note].filter(Boolean).join(', ')))))));
+        (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('button', { type: 'button', class: 'tl-ev', onClick: () => editorOf(e) ? editorOf(e)(e, draw) : e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
+          h('span', { class: 'grow' }, h('b', null, eventName(e)), h('span', { class: 'small muted' }, [e.title ? eventType(e) : null, e.time, ...eventInfo(e)].filter(Boolean).join(', ')))))));
     }));
   }
   function eventSheet(e) {
@@ -56,7 +59,7 @@ export async function render(root) {
         await put('events', { ...(e || { id: uuid() }), date: date.value, time: time.value, type: type.value, title: title.value.trim(), note: note.value.trim() });
         await draw();
       } }, e && { label: 'Apagar', kind: 'danger', onClick: async () => {
-        if (!await confirmSheet({ title: 'Apagar este evento?', text: `${e.title || typeLabel(e.type)}, ${fmtDate(e.date)}.`, ok: 'Apagar', danger: true })) return false;
+        if (!await confirmSheet({ title: 'Apagar este evento?', text: `${eventName(e)}, ${fmtDate(e.date)}.`, ok: 'Apagar', danger: true })) return false;
         await del('events', e.id); await draw();
       } }].filter(Boolean)
     });

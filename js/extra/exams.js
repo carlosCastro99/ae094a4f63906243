@@ -25,7 +25,7 @@ export async function viewPhoto(id, onDelete) {
 }
 
 /** Miniaturas das fotografias de um exame. */
-function thumbs(ids, urls, onTap) {
+export function thumbs(ids, urls, onTap) {
   const box = h('div', { class: 'x-thumbs' });
   Promise.all(ids.map((id) => get('photos', id))).then((list) => list.forEach((p, i) => {
     if (!p?.blob) return;
@@ -35,11 +35,11 @@ function thumbs(ids, urls, onTap) {
   return box;
 }
 
-export const examCard = (e, urls, done, onResults) => h('section', { class: 'card stack-s x-exam' }, h('h2', null, examName(e)),
+export const examCard = (e, urls, done, onResults, edit = editExam) => h('section', { class: 'card stack-s x-exam' }, h('h2', null, examName(e)),
   h('p', { class: 'muted' }, examWhen(e)),
   e.note ? h('p', { class: 'x-pre' }, e.note) : e.date <= today() && h('p', { class: 'muted' }, 'Sem nota nem resultado.'),
   e.photoIds?.length > 0 && thumbs(e.photoIds, urls, (id) => viewPhoto(id)),
-  btn('Alterar', () => editExam(e, done, { onResults })));
+  btn('Alterar', () => edit(e, done, { onResults })));
 
 /** preset: { date, time, title } de um registo novo. onResults(data): abre os valores das análises desse dia. */
 export function editExam(e, done, { preset = {}, onResults } = {}) {

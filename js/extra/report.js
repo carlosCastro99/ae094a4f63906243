@@ -1,5 +1,5 @@
 import { all } from '../core/db.js';
-import { dayNotes } from '../core/days.js';
+import { dayNotes, eventType, eventInfo } from '../core/days.js';
 import { painsOf, painText } from '../core/dor.js';
 import { resizeImage, isDate, fmtNum as num, plural } from '../core/util.js';
 import { h, toast, fmtDate, today, addDays, diffDays, btn, field, chip, onChange, LAB_FIELDS, SYMPTOMS, MEASURES, settings, dayLabels, shareFile, fmtSize, icon } from './common.js';
@@ -11,7 +11,6 @@ const sd = (d) => fmtDate(d, 'short');
 const dm = (d) => sd(d).slice(0, 5);
 const SHORT = { 'Qualidade do sono': 'Sono' };
 const TRANSIT = { normal: 'normal', preso: 'preso', diarreia: 'diarreia' };
-const EVENT = { tratamento: 'Tratamento', exame: 'Exame', transfusao: 'Transfusão', alta: 'Alta', internamento: 'Internamento', outro: 'Outro' };
 const HM = (a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''));
 
 /** Junta só o que está registado. Devolve secções prontas a mostrar no ecrã ou no PDF. */
@@ -105,7 +104,7 @@ export async function collect(from, to, { notes = false } = {}) {
   } else add('Análises', NONE);
 
   const E = events.filter((e) => inside(e.date)).sort(HM);
-  add('Acontecimentos', E.length ? table([{ label: 'Dia', w: 1.4 }, { label: 'Tipo', w: 1.6 }, { label: 'Descrição', w: 5 }], E.map((e) => [`${dm(e.date)}${e.time ? ` ${e.time}` : ''}`, EVENT[e.type] || e.type, [e.title, e.note].filter(Boolean).join('\n') || '–'])) : NONE);
+  add('Acontecimentos', E.length ? table([{ label: 'Dia', w: 1.4 }, { label: 'Tipo', w: 1.6 }, { label: 'Descrição', w: 5 }], E.map((e) => [`${dm(e.date)}${e.time ? ` ${e.time}` : ''}`, eventType(e), [e.title, ...eventInfo(e)].filter(Boolean).join('\n') || '–'])) : NONE);
 
   const Q = questions.filter((q) => !q.done).sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0));
   add('Perguntas por responder', Q.length ? Q.map((q, i) => p(`${i + 1}. ${q.text}`)) : p('Nenhuma.'));

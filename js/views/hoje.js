@@ -5,6 +5,7 @@ import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
 import { autosaver } from '../extra/common.js';
 import { dayCard } from '../extra/labs.js';
 import { dayMenuCard } from '../extra/ementa.js';
+import { dayLeaveCard } from '../extra/altas.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
@@ -515,6 +516,7 @@ export async function render(root, [param] = []) {
   const noteCard = h('section', { class: 'card stack' }, h('h2', null, 'Notas'), noteBox,
     h('button', { type: 'button', class: 'btn btn-block', id: 'add-note', onClick: () => noteSheet() }, ico('plus'), 'Juntar nota'), recBox, audioBox);
   const exams = dayCard(date), examBox = exams.el;
+  const leave = dayLeaveCard(date), leaveBox = leave.el;
   const body = h('div', { class: 'stack' });
   const layout = () => {
     const bad = day.badDay;
@@ -522,13 +524,13 @@ export async function render(root, [param] = []) {
     if (bad) drawBad();
     drawMeasures();
     // Reordenar por append mantém os nós vivos: uma gravação em curso não se perde.
-    body.replaceChildren(...(bad ? [badBox, measCard, examBox, noteCard, ...(showAll ? [symCard, mealCard] : [moreBtn]), badBtn] : [badBtn, symCard, measCard, mealCard, examBox, noteCard]));
+    body.replaceChildren(...(bad ? [badBox, measCard, leaveBox, examBox, noteCard, ...(showAll ? [symCard, mealCard] : [moreBtn]), badBtn] : [badBtn, symCard, measCard, mealCard, leaveBox, examBox, noteCard]));
   };
 
   drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
-  root.append(...head, h('div', { class: 'stack' }, status, guests, menuBox, late, body));
+  root.append(...head, h('div', { class: 'stack' }, status, leave.top, guests, menuBox, late, body));
 
   drawMenu().catch(e => console.warn('ementa', e));
 
@@ -539,6 +541,7 @@ export async function render(root, [param] = []) {
     document.removeEventListener('visibilitychange', onHide);
     stopRec && stopRec();
     exams.stop();
+    leave.stop();
     releaseUrls(urls);
   };
 }
