@@ -13,6 +13,8 @@ import { render as erros } from './views/erros.js';
 import { render as lembretes, syncReminders } from './views/lembretes.js';
 import { render as visitas } from './views/visitas.js';
 import { syncVisits, getVisits } from './core/visitas.js';
+import { all } from './core/db.js';
+import { isDue } from './core/days.js';
 import { inicio } from './views/inicio.js';
 
 install();
@@ -46,6 +48,15 @@ const drawBadge = async () => {
   if (n) a.append(h('i', { class: 'count', 'aria-label': n === 1 ? '1 pedido por aprovar' : `${n} pedidos por aprovar` }, n));
 };
 window.addEventListener('visitas:state', drawBadge);
+// Marcações que chegaram ao dia e estão por confirmar: o número vê-se em todos os ecrãs.
+const drawDue = async () => {
+  const n = (await all('events')).filter(isDue).length, a = nav.querySelector('[data-r=hoje]');
+  a.querySelector('.count')?.remove();
+  if (n) a.append(h('i', { class: 'count', 'aria-label': n === 1 ? '1 marcação por confirmar' : `${n} marcações por confirmar` }, n));
+};
+const due = () => drawDue().catch(e => console.warn(e));
+window.addEventListener('db:change', e => { if (e.detail.store === 'events') due(); });
+document.addEventListener('visibilitychange', due);
 
 let extra = null, cleanup = null, seq = 0, shownDay = null;
 async function route() {
@@ -133,6 +144,7 @@ window.addEventListener('offline:state', drawUpdate);
   await offline.init();
   drawUpdate();
   drawBadge().catch(e => console.warn(e));
+  due();
   syncReminders().catch(e => console.warn(e));
   syncVisits();
 })();

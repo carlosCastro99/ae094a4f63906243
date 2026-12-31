@@ -531,7 +531,7 @@ export async function render(root, [param] = []) {
   drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
-  root.append(...head, h('div', { class: 'stack' }, status, leave.top, marks && marks.el, guests, menuBox, late, body));
+  root.append(...head, h('div', { class: 'stack' }, marks && marks.el, status, leave.top, guests, menuBox, late, body));
 
   drawMenu().catch(e => console.warn('ementa', e));
 
