@@ -31,8 +31,9 @@ function detect(src) {
   return c;
 }
 
-/** Abre a fotografia para recortar. -> {blob, w, h}, ou null se a página for posta de lado. */
-export async function scanSheet(file, title = 'Digitalizar') {
+/** Abre a fotografia para recortar. -> {blob, w, h}, ou null se a página for posta de lado.
+ * more: abre a câmara ou a fototeca para a página seguinte. Chama-se logo no toque, porque o iOS só o permite aí. */
+export async function scanSheet(file, title = 'Digitalizar', more = null) {
   let src = await load(file), out = null, clean = true, adjusting, blob = null, result = null;
   let found = detect(src), page = null; // page: formato A4; null = a app decide pelas proporções da folha
   const START = [[0.08, 0.08], [0.92, 0.08], [0.92, 0.92], [0.08, 0.92]]; // para dentro, para os cantos se verem bem
@@ -69,22 +70,38 @@ export async function scanSheet(file, title = 'Digitalizar') {
     view.getContext('2d').drawImage(src, 0, 0, view.width, view.height);
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), poly = document.createElementNS(line.namespaceURI, 'polygon');
     line.setAttribute('viewBox', '0 0 1 1'); line.setAttribute('preserveAspectRatio', 'none'); line.append(poly);
+    // Lupa: o que está debaixo do dedo, ampliado, no lado oposto da fotografia.
+    const Z = 3, D = 132, dpr = Math.min(3, window.devicePixelRatio || 1), lens = Object.assign(canvas(D * dpr, D * dpr), { className: 'x-scan-lens', hidden: true });
+    lens.setAttribute('aria-hidden', 'true');
+    const look = (i) => {
+      const r = view.getBoundingClientRect(), x = lens.getContext('2d'), side = D / Z, [px, py] = quad[i], k = lens.width / side; // k: pontos da lupa por ponto do ecrã
+      const at = ([a, b]) => [((a - px) * r.width + side / 2) * k, ((b - py) * r.height + side / 2) * k];
+      x.fillStyle = '#222'; x.fillRect(0, 0, lens.width, lens.height);
+      const [ox, oy] = at([0, 0]), sx = src.width / r.width, sy = src.height / r.height;
+      const l = Math.max(0, px * r.width - side / 2), t = Math.max(0, py * r.height - side / 2), R = Math.min(r.width, px * r.width + side / 2), b = Math.min(r.height, py * r.height + side / 2);
+      x.drawImage(src, l * sx, t * sy, (R - l) * sx, (b - t) * sy, ox + l * k, oy + t * k, (R - l) * k, (b - t) * k);
+      x.strokeStyle = '#0b7a4b'; x.lineWidth = 2 * dpr; x.beginPath(); quad.forEach((p) => x.lineTo(...at(p))); x.closePath(); x.stroke();
+      const m = lens.width / 2, c = 9 * dpr;
+      for (const [w, col] of [[4, '#fff'], [1.5, '#d11']]) { x.lineWidth = w * dpr; x.strokeStyle = col; x.beginPath(); x.moveTo(m - c, m); x.lineTo(m + c, m); x.moveTo(m, m - c); x.lineTo(m, m + c); x.stroke(); }
+      Object.assign(lens.style, { left: px > 0.5 ? '6px' : 'auto', right: px > 0.5 ? 'auto' : '6px', top: py > 0.5 ? '6px' : 'auto', bottom: py > 0.5 ? 'auto' : '6px' });
+      lens.hidden = false;
+    };
     const wrap = h('div', { class: 'x-scan-edit' }, view, line);
     const grips = quad.map((_, i) => {
       const g = h('i', { class: 'x-scan-grip', dataset: { corner: i } });
       let drag = null;
-      g.addEventListener('pointerdown', (e) => { e.preventDefault(); g.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, p: [...quad[i]], r: view.getBoundingClientRect() }; });
+      g.addEventListener('pointerdown', (e) => { e.preventDefault(); g.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, p: [...quad[i]], r: view.getBoundingClientRect() }; look(i); });
       g.addEventListener('pointermove', (e) => {
         if (!drag) return;
         const lim = (n) => Math.min(1, Math.max(0, n));
         quad[i] = [lim(drag.p[0] + (e.clientX - drag.x) / drag.r.width), lim(drag.p[1] + (e.clientY - drag.y) / drag.r.height)];
-        place();
+        place(); look(i);
       });
-      for (const t of ['pointerup', 'pointercancel']) g.addEventListener(t, () => { drag = null; });
+      for (const t of ['pointerup', 'pointercancel']) g.addEventListener(t, () => { drag = null; lens.hidden = true; });
       return g;
     });
     const place = () => { poly.setAttribute('points', quad.map((p) => p.join(',')).join(' ')); grips.forEach((g, i) => Object.assign(g.style, { left: quad[i][0] * 100 + '%', top: quad[i][1] * 100 + '%' })); };
-    wrap.append(...grips); place();
+    wrap.append(...grips, lens); place();
     return wrap;
   }
 
@@ -101,9 +118,11 @@ export async function scanSheet(file, title = 'Digitalizar') {
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Formato' }, chip('Página A4', a4, () => { page = true; draw(); }), chip('Tamanho livre', !a4, () => { page = false; draw(); })),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Aspeto' }, chip('Papel branco', clean, color(true)), chip('Como na foto', !clean, color(false))),
       btn('Rodar', turn, 'block')]));
-    if (s) s.buttons[0].textContent = adjusting ? 'Recortar' : 'Guardar página';
+    if (s) label();
   };
   let s = null;
+  const label = () => { s.buttons[0].textContent = adjusting ? 'Recortar' : 'Guardar página'; if (more) s.buttons[1].hidden = adjusting; };
+  const keep = async () => { blob = await canvasBlob(out, 0.86); result = { blob, w: out.width, h: out.height }; };
   draw();
   return new Promise((resolve) => {
     s = sheet({
@@ -113,9 +132,10 @@ export async function scanSheet(file, title = 'Digitalizar') {
           if (!convex(quad)) { toast('Os cantos estão trocados. Põe cada um no seu lugar.', 'warn'); return false; }
           adjusting = false; draw(); return false;
         }
-        blob = await canvasBlob(out, 0.86); result = { blob, w: out.width, h: out.height };
-      } }, { label: 'Não guardar esta página' }],
+        await keep();
+      } }, more && { label: 'Guardar e juntar outra página', onClick: async () => { more(); await keep(); } }, { label: 'Não guardar esta página' }].filter(Boolean),
       onClose: () => { free(src); free(out); resolve(result); },
     });
+    label();
   });
 }

@@ -5,7 +5,8 @@ import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, 
 import { lineChart, fmtNum } from './lib/chart.js';
 import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
-import { BLOOD, allExams, examCard, examName, editExam, scanReport, viewPhoto } from './exams.js';
+import { BLOOD, allExams, examCard, examName, editExam } from './exams.js';
+import { docsField, docsOf, docThumbs } from './docs.js';
 
 const REFS = 'labRefs';
 const TABS = [['valores', 'Análises'], ['exames', 'Exames'], ['graficos', 'Gráficos']];
@@ -17,6 +18,8 @@ const otherKey = (o) => `${plain(o.name)}|${o.unit.trim()}`;
 /** Nomes e unidades já usados, sem repetir. */
 const knownOthers = (labs) => [...new Map(labs.flatMap((l) => l.others || []).map((o) => [otherKey(o), { name: o.name, unit: o.unit }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 const labValues = (l) => [...LAB_FIELDS.filter((f) => l.values?.[f.key] != null).map((f) => ({ name: f.short || f.label, unit: f.unit, value: l.values[f.key] })), ...(l.others || [])];
+/** As páginas do relatório. Antes havia só uma, em photoId, que continua a ser a primeira. */
+const labPages = (l) => l.photoIds || (l.photoId ? [l.photoId] : []);
 export const showValue = (v) => (typeof v === 'number' ? fmtNum(v) : v);
 
 export function render(root, [param] = []) {
@@ -49,7 +52,8 @@ export function render(root, [param] = []) {
         filled.length ? h('dl', { class: 'x-dl' }, filled.map((f) => h('div', null, h('dt', null, f.name), h('dd', null, showValue(f.value), h('span', { class: 'muted small' }, ` ${f.unit}`)))))
           : h('p', { class: 'muted' }, 'Sem valores escritos.'),
         l.note && h('p', null, l.note),
-        h('div', { class: 'x-actions' }, btn('Alterar', () => editLab(l, draw)), l.photoId && btn('Ver relatório', () => viewPhoto(l.photoId))));
+        h('div', { class: 'x-actions' }, btn('Alterar', () => editLab(l, draw))),
+        labPages(l).length > 0 && docThumbs(docsOf({ ...l, photoIds: labPages(l) }), urls));
     }),
     btn('Intervalos de referência', () => editRefs(draw)));
 
@@ -105,12 +109,12 @@ function numInput(value, onValue, label) {
 }
 
 export function editLab(l, done, day = today()) {
-  const cur = { ...(l || { id: uuid(), date: day, photoId: null, note: '' }), values: { ...l?.values }, others: (l?.others || []).map((o) => ({ ...o })) };
+  const cur = { ...(l || { id: uuid(), date: day, photoId: null, note: '' }), values: { ...l?.values }, others: (l?.others || []).map((o) => ({ ...o })), photoIds: l ? [...labPages(l)] : [] };
   let removed = false;
-  const has = () => LAB_FIELDS.some((f) => cur.values[f.key] != null) || cur.others.some((o) => o.value != null) || cur.photoId || cur.note?.trim();
+  const has = () => LAB_FIELDS.some((f) => cur.values[f.key] != null) || cur.others.some((o) => o.value != null) || cur.photoIds.length || cur.note?.trim();
   const auto = autosaver(async () => {
     if (removed || (!l && !has())) return;
-    await put('labs', { ...cur, values: Object.fromEntries(LAB_FIELDS.map((f) => [f.key, cur.values[f.key] ?? null])), others: cur.others.filter((o) => o.value != null) });
+    await put('labs', { ...cur, photoId: cur.photoIds[0] || null, values: Object.fromEntries(LAB_FIELDS.map((f) => [f.key, cur.values[f.key] ?? null])), others: cur.others.filter((o) => o.value != null) });
   });
   const inputs = [];
   const rows = LAB_FIELDS.map((f) => {
@@ -144,27 +148,7 @@ export function editLab(l, done, day = today()) {
   };
   const date = h('input', { type: 'date', value: cur.date, max: today(), onInput: (e) => { if (e.target.value) { cur.date = e.target.value; auto.touch(); } } });
   const note = h('textarea', { rows: 3, value: cur.note || '', onInput: (e) => { cur.note = e.target.value; auto.touch(); } });
-  const photo = h('div', { class: 'stack-s' });
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onChange: async () => {
-    const f = file.files[0]; file.value = '';
-    if (!f) return;
-    try {
-      const rec = await scanReport(f, cur.date);
-      if (!rec) return;
-      const old = cur.photoId;
-      cur.photoId = rec.id; auto.touch(); await auto.flush();
-      if (old) await del('photos', old);
-      drawPhoto();
-    } catch (e) { toast(`A fotografia não foi guardada: ${e.message}`, 'danger'); }
-  } });
-  const drawPhoto = () => photo.replaceChildren(...[file,
-    btn(cur.photoId ? 'Trocar a página do relatório' : 'Digitalizar o relatório', () => file.click(), 'block'),
-    cur.photoId && btn('Ver relatório', () => viewPhoto(cur.photoId), 'block'),
-    cur.photoId && h('button', { type: 'button', class: 'btn-text', onClick: async () => {
-      if (!await confirmSheet({ title: 'Apagar esta fotografia?', text: 'Os valores escritos ficam guardados.', ok: 'Apagar', danger: true })) return;
-      const old = cur.photoId; cur.photoId = null; auto.touch(); await auto.flush(); await del('photos', old); drawPhoto();
-    } }, 'Apagar a fotografia')].filter(Boolean));
-  drawPhoto();
+  const urls = [], photo = docsField({ cur, touch: auto.touch, flush: auto.flush, urls, kind: () => 'relatorio', groups: [{ scan: 'Digitalizar o relatório' }] });
   sheet({
     title: l ? 'Alterar análises' : 'Novas análises', closeLabel: null,
     content: [field('Data da colheita', date), photo,
@@ -176,18 +160,18 @@ export function editLab(l, done, day = today()) {
         if (bad) { bad.inp.scrollIntoView({ block: 'center' }); toast('Há um valor que não é um número', 'warn'); return false; }
       } },
       l && { label: 'Apagar estas análises', kind: 'danger', onClick: async () => {
-        if (!await confirmSheet({ title: 'Apagar estas análises?', text: `${fmtDate(cur.date, 'medium')}: os valores e a fotografia do relatório são apagados.`, ok: 'Apagar', danger: true })) return false;
+        if (!await confirmSheet({ title: 'Apagar estas análises?', text: `${fmtDate(cur.date, 'medium')}: os valores e as páginas do relatório são apagados.`, ok: 'Apagar', danger: true })) return false;
         await auto.flush(); removed = true;
-        await del('labs', cur.id); if (cur.photoId) await del('photos', cur.photoId);
+        await del('labs', cur.id); for (const id of cur.photoIds) await del('photos', id);
       } },
       !l && { label: 'Cancelar', onClick: async () => {
         await auto.flush();
         if (has()) {
           if (!await confirmSheet({ title: 'Deitar fora o que escreveste?', text: 'Estes valores não ficam guardados.', ok: 'Deitar fora', danger: true })) return false;
-          removed = true; await del('labs', cur.id); if (cur.photoId) await del('photos', cur.photoId);
+          removed = true; await del('labs', cur.id); for (const id of cur.photoIds) await del('photos', id);
         }
       } }].filter(Boolean),
-    onClose: async () => { await auto.stop(); done?.(); },
+    onClose: async () => { await auto.stop(); releaseUrls(urls); done?.(); },
   });
 }
 

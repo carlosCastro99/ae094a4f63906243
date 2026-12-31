@@ -134,7 +134,9 @@ export async function buildPdf(from, to, { notes, daily, reports } = {}) {
     }
   }
   if (daily || reports) {
-    const list = (await all('photos')).filter((x) => x.date >= from && x.date <= to && ((daily && x.kind === 'diaria') || (reports && x.kind === 'relatorio'))).sort(HM);
+    // As páginas de um relatório seguem a ordem do documento.
+    const at = new Map([...await all('events'), ...await all('labs')].flatMap((r) => r.photoIds || []).map((id, i) => [id, i]));
+    const list = (await all('photos')).filter((x) => x.date >= from && x.date <= to && ((daily && x.kind === 'diaria') || (reports && x.kind === 'relatorio'))).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0) || HM(a, b));
     if (list.length) doc.heading('Fotografias', { keep: 320 });
     for (const x of list) { // uma de cada vez, reduzida
       const r = x.kind === 'relatorio';
