@@ -4,8 +4,7 @@ import { confirmSheet, nowTime, releaseUrls, isDate } from '../core/util.js';
 import { icons } from '../core/icons.js';
 import { eventName, eventInfo, backText, isPlan, byWhen, returnOf, currentLeave, inForce, stamp, isPending, planName } from '../core/days.js';
 import { h, sheet, toast, fmtDate, addDays, today, btn, field, chip, autosaver, onChange } from './common.js';
-import { thumbs, viewPhoto } from './exams.js';
-import { scanSheet } from './scan.js';
+import { docsField, docsOf, docThumbs } from './docs.js';
 import { askButtons } from './marcar.js';
 import { editMed } from './meds.js';
 
@@ -28,32 +27,7 @@ export function editor(e, cur, done, o) {
     await del('events', cur.id);
     for (const id of cur.photoIds) await del('photos', id);
   };
-  // Sem groups há um só grupo de páginas. Com eles, cada um tem title, scan, move (o nome da ação que traz para lá uma página) e other (as páginas de otherIds).
-  const pages = h('div', { class: 'stack' }), groups = o.groups || [{ scan: o.scan }];
-  let into = groups[0];
-  const inGroup = (g) => cur.photoIds.filter((id) => !o.groups || !!cur.otherIds?.includes(id) === !!g.other);
-  const setOther = (id, on) => { const l = (cur.otherIds || []).filter((x) => x !== id); if (o.groups) cur.otherIds = on ? [...l, id] : l; };
-  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onChange: async () => {
-    const list = [...file.files], g = into; file.value = '';
-    for (const [i, f] of list.entries()) {
-      try {
-        const page = await scanSheet(f, list.length > 1 ? `Página ${i + 1} de ${list.length}` : 'Digitalizar');
-        if (!page) continue;
-        const p = await put('photos', { id: uuid(), date: cur.date, time: nowTime(), kind: cur.type === 'exame' ? 'relatorio' : 'documento', ...page, backedUp: false, eyes: null });
-        cur.photoIds.push(p.id); setOther(p.id, g.other); touch(); await auto.flush();
-      } catch (err) { console.error(err); toast(`A página não foi guardada: ${err.message}`, 'danger'); }
-      drawPages();
-    }
-  } });
-  const drawPages = () => pages.replaceChildren(file, ...groups.map((g) => { const ids = inGroup(g); return h('div', { class: 'stack-s' }, g.title && h('div', { class: 'label' }, g.title), ids.length > 0 && thumbs(ids, urls, (id) => viewPhoto(id, async () => {
-    if (!await confirmSheet({ title: 'Apagar esta página?', text: 'O resto do registo fica guardado.', ok: 'Apagar', danger: true })) return false;
-    cur.photoIds = cur.photoIds.filter((x) => x !== id); setOther(id, false); touch(); await auto.flush(); await del('photos', id); drawPages();
-  }, groups.filter((x) => x !== g).map((x) => ({ label: x.move, onClick: async () => { setOther(id, x.other); touch(); await auto.flush(); drawPages(); } })))),
-  btn(ids.length ? 'Digitalizar mais páginas' : g.scan, () => {
-    if (!isDate(cur.date)) { toast('Escolhe primeiro o dia.', 'warn'); return; }
-    into = g; file.click();
-  }, 'block', g.title ? { 'aria-label': `${g.title}: ${ids.length ? 'digitalizar mais páginas' : 'digitalizar'}` } : {})); }));
-  drawPages();
+  const pages = docsField({ cur, touch, flush: auto.flush, urls, kind: () => (cur.type === 'exame' ? 'relatorio' : 'documento'), groups: o.groups || [{ scan: o.scan }] });
   const leaveTo = (fn) => { next = fn; s.close(); };
   const extra = h('div', { class: 'stack-s' });
   s = sheet({
@@ -90,7 +64,7 @@ export const hour = (cur, key, touch) => h('input', { type: 'time', value: cur[k
 export const base = (type, preset, e) => ({ id: uuid(), date: '', time: '', type, title: '', note: '', ...preset, ...e, photoIds: [...(e?.photoIds || [])] });
 
 const DOCS = [
-  { title: 'Documento de alta', scan: 'Digitalizar o documento de alta', move: 'Passar para documento de alta' },
+  { title: 'Documento de alta', scan: 'Digitalizar o documento de alta', move: 'Passar para documento de alta', single: true },
   { title: 'Outros documentos', scan: 'Digitalizar outros documentos', move: 'Passar para outros documentos', other: true }];
 export function editAlta(e, done, { preset } = {}) {
   const cur = base('alta', { date: today(), time: nowTime(), temp: true, back: '', backTime: '', ...preset }, e);
@@ -215,14 +189,14 @@ export function render(root, [param] = []) {
       h('p', { class: 'muted' }, a.date + (a.time || '') > today() + nowTime() ? 'Marcada: ' : '', when(a.date, a.time)),
       back ? h('p', { class: 'muted' }, `Voltei: ${when(back.date, back.time)}`) : a.temp && h('p', null, backText(a)),
       a.note && h('p', { class: 'x-pre' }, a.note),
-      DOCS.map((g) => { const ids = (a.photoIds || []).filter((id) => !!a.otherIds?.includes(id) === !!g.other); return ids.length > 0 && h('div', { class: 'stack-s' }, h('div', { class: 'label' }, g.title), thumbs(ids, urls, (id) => viewPhoto(id))); }),
+      DOCS.map((g) => { const l = docsOf(a).filter((d) => d.other === !!g.other); return l.length > 0 && h('div', { class: 'stack-s' }, h('div', { class: 'label' }, g.title), docThumbs(l, urls)); }),
       rx.length > 0 && h('div', { class: 'x-rx' }, rx.map((r) => row(rxName(r), rxSub(r), () => editReceita(r, draw)))),
       btn('Juntar receita para casa', () => editReceita(null, draw, { alta: a }), 'block'),
       a === leave && btn(returnLabel(a), () => returnSheet(a, draw), 'block'),
       btn('Alterar a alta ou os documentos', () => editAlta(a, draw), 'block'));
   };
   const planCard = (e) => h('section', { class: 'card stack-s x-plan' }, h('h2', null, planName(e)), h('p', { class: 'muted' }, planWhen(e)),
-    eventInfo(e).map((t) => h('p', { class: 'x-pre' }, t)), e.photoIds?.length > 0 && thumbs(e.photoIds, urls, (id) => viewPhoto(id)), askButtons(e, draw), btn('Alterar', () => editPlan(e, draw)));
+    eventInfo(e).map((t) => h('p', { class: 'x-pre' }, t)), e.photoIds?.length > 0 && docThumbs(docsOf(e), urls), askButtons(e, draw), btn('Alterar', () => editPlan(e, draw)));
   async function draw() {
     const my = ++seq, events = await allEvents();
     if (!alive || my !== seq) return;

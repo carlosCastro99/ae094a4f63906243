@@ -21,7 +21,7 @@ export const dayNotes = d => [
   ...[...(d?.notes || [])].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
 ];
 // ---- altas, receitas e consultas. São events, sem mudar a base de dados:
-//  alta: temp (volta ao hospital), back e backTime (regresso previsto), photoIds. Dessas páginas, as que não são do documento de alta estão também em otherIds. O regresso é um event 'internamento'.
+//  alta: temp (volta ao hospital), back e backTime (regresso previsto), photoIds. Dessas páginas, as que não são do documento de alta estão também em otherIds. docs junta as páginas em documentos (ver extra/docs.js). O regresso é um event 'internamento'.
 //  receita: o que fazer em casa, com altaId; date e to são o período. Sem to, vale até ao regresso.
 //  consulta, ou exame com out: marcados fora do internamento, com place e prep.
 const TYPES = { inicio: 'Início do tratamento', tratamento: 'Tratamento', exame: 'Exame', transfusao: 'Transfusão', internamento: 'Internamento', alta: 'Alta', receita: 'Receita', consulta: 'Consulta', outro: 'Outro' };

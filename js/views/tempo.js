@@ -3,7 +3,8 @@ import { getSettings, START } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
 import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave, stamp } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
-import { editExam, thumbs, viewPhoto } from '../extra/exams.js';
+import { editExam } from '../extra/exams.js';
+import { docsOf, docThumbs } from '../extra/docs.js';
 import { editorOf } from '../extra/altas.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 import { painText } from '../core/dor.js';
@@ -54,7 +55,7 @@ export async function render(root) {
       content: h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', null, 'Tipo'), type),
         h('label', { class: 'field' }, h('span', null, 'Título'), title),
         h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Dia'), date), h('label', { class: 'field' }, h('span', null, 'Hora'), time)),
-        h('label', { class: 'field' }, h('span', null, 'Nota'), note), e?.photoIds?.length ? thumbs(e.photoIds, urls, id => viewPhoto(id)) : null),
+        h('label', { class: 'field' }, h('span', null, 'Nota'), note), e?.photoIds?.length ? docThumbs(docsOf(e), urls) : null),
       actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
         if (!isDate(date.value)) { toast('Escolhe o dia.', 'warn'); return false; }
         const first = type.value === 'inicio', was = first && e?.id !== START && await get('events', START);
