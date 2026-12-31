@@ -1,9 +1,9 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '61084189', FILES = {
+const VERSION = '6a46c454', FILES = {
  "css/app.css": "abbdf77bdf1f81a5171e38048e62e7e9bab46e18805150384165ebd14a634054",
- "css/extra.css": "99518eb4887a0cd0b2f44c926a8cce695f28a910236a15b387ff7d492bdddd46",
+ "css/extra.css": "54c206f6959bcf27bee38c0ae00f9290be7cb22aafe9cf45d47a8343242510c1",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
@@ -47,7 +47,7 @@ const VERSION = '61084189', FILES = {
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
  "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
- "js/extra/marcar.js": "d5a87d10d893947131634a99f0100c470529a751737c3074c562d10329f9e4c9",
+ "js/extra/marcar.js": "82c8aa8b75118c807c484558c9b61af5ece7a658f556499172bdf3018069e8d0",
  "js/extra/medfoto.js": "67925ba29f50e304c953d06d03d808fd52455489aefad5df4466e572921dc6b9",
  "js/extra/meds.js": "cb4e753fc46ca42abef2355231623c046325b76cf645a40b2b9d122817e24955",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",

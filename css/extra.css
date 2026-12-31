@@ -120,11 +120,17 @@
 .x-scan-grip{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;touch-action:none}
 .x-scan-grip::after{content:"";position:absolute;inset:11px;box-sizing:border-box;border-radius:50%;border:4px solid #0b7a4b;box-shadow:0 0 0 2px #fff}
 .x-rx{border-top:1px solid var(--line)}
-.x-todo{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
-.x-todo .meal{border-bottom:0;flex:1;min-width:0}
-.x-due .x-todo{border-bottom:0}
-.x-tick,.x-soon{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-left:-9px;padding:0;border:0;background:none}
-.x-tick i{width:26px;height:26px;border:2.5px solid var(--accent);border-radius:50%}
+#plans{padding:10px 14px 6px}
+#plans h2{font-size:15px;margin:0}
+.x-todo{display:flex;align-items:center;gap:2px;font-size:15px}
+.x-todo+.x-todo{border-top:1px solid var(--line)}
+.x-tick,.x-soon{flex:none;display:grid;place-items:center;width:40px;height:44px;margin-left:-9px;padding:0;border:0;background:none}
+.x-tick i{width:20px;height:20px;border:2px solid var(--accent);border-radius:50%}
 .x-tick:active i{background:var(--accent)}
-.x-soon svg{width:24px;height:24px;color:var(--muted)}
-.x-due{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.x-soon svg{width:18px;height:18px;color:var(--muted)}
+.x-line{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:inherit;font-size:inherit;text-align:left}
+.x-line span{color:var(--muted);white-space:nowrap}
+.x-line span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.x-line b{color:var(--text)}
+.x-line .x-late{color:var(--warn);font-weight:600}
+.x-mini{flex:none;min-height:44px;padding:0 0 0 10px;border:0;background:none;color:var(--accent);font-size:15px;font-weight:600}
