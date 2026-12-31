@@ -1,9 +1,9 @@
 import { all, put, del, uuid, mainPhotosByDate } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
-import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave } from '../core/days.js';
+import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave, stamp } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
-import { editExam } from '../extra/exams.js';
+import { editExam, thumbs, viewPhoto } from '../extra/exams.js';
 import { editorOf } from '../extra/altas.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 import { painText } from '../core/dor.js';
@@ -53,14 +53,14 @@ export async function render(root) {
       content: h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', null, 'Tipo'), type),
         h('label', { class: 'field' }, h('span', null, 'Título'), title),
         h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', null, 'Dia'), date), h('label', { class: 'field' }, h('span', null, 'Hora'), time)),
-        h('label', { class: 'field' }, h('span', null, 'Nota'), note)),
+        h('label', { class: 'field' }, h('span', null, 'Nota'), note), e?.photoIds?.length ? thumbs(e.photoIds, urls, id => viewPhoto(id)) : null),
       actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
         if (!isDate(date.value)) { toast('Escolhe o dia.', 'warn'); return false; }
-        await put('events', { ...(e || { id: uuid() }), date: date.value, time: time.value, type: type.value, title: title.value.trim(), note: note.value.trim() });
+        await put('events', stamp({ ...(e || { id: uuid() }), date: date.value, time: time.value, type: type.value, title: title.value.trim(), note: note.value.trim() }, e));
         await draw();
       } }, e && { label: 'Apagar', kind: 'danger', onClick: async () => {
-        if (!await confirmSheet({ title: 'Apagar este evento?', text: `${eventName(e)}, ${fmtDate(e.date)}.`, ok: 'Apagar', danger: true })) return false;
-        await del('events', e.id); await draw();
+        if (!await confirmSheet({ title: 'Apagar este evento?', text: `${eventName(e)}, ${fmtDate(e.date)}.${e.photoIds?.length ? ' Os documentos juntos também são apagados.' : ''}`, ok: 'Apagar', danger: true })) return false;
+        await del('events', e.id); for (const id of e.photoIds || []) await del('photos', id); await draw();
       } }].filter(Boolean)
     });
   }

@@ -3,7 +3,7 @@ import { parseNum, confirmSheet, nowTime, releaseUrls } from '../core/util.js';
 import { painsOf } from '../core/dor.js';
 import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, onChange, LAB_FIELDS, SYMPTOMS, settings, pref, setPref } from './common.js';
 import { lineChart, fmtNum } from './lib/chart.js';
-import { isPlan } from '../core/days.js';
+import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
 import { BLOOD, allExams, examCard, examName, editExam, saveReport, viewPhoto } from './exams.js';
 
@@ -36,7 +36,7 @@ export function render(root, [param] = []) {
   };
 
   const examList = (exams) => h('div', { class: 'stack' },
-    btn('Adicionar exame', () => editExam(null, draw), 'primary btn-block'),
+    btn('Adicionar exame', () => editExam(null, draw), 'primary btn-block'), btn('Marcar para outro dia', () => editExam(null, draw, { preset: { date: '' }, plan: true }), 'block'),
     !exams.length && h('p', { class: 'card empty' }, 'Ainda não há exames registados.'),
     exams.map((e) => examCard(e, urls, draw, openLab(draw), e.out ? editPlan : undefined)));
 
@@ -210,7 +210,7 @@ async function editRefs(done) {
 }
 
 /** Abre as análises desse dia, ou umas novas. */
-const openLab = (done) => async (date) => editLab((await all('labs')).find((l) => l.date === date) || null, done, date);
+export const openLab = (done) => async (date) => editLab((await all('labs')).find((l) => l.date === date) || null, done, date);
 
 /** Cartão do ecrã Hoje, junto das notas: o que foi feito nesse dia, com a hora e uma fotografia. */
 export function dayCard(date) {
@@ -227,7 +227,7 @@ export function dayCard(date) {
     const my = ++seq;
     const [labs, exams] = await Promise.all([all('labs'), allExams()]);
     const old = urls; urls = [];
-    const rows = await Promise.all([...exams.filter((e) => e.date === date && !isPlan(e)).reverse().map((e) => row(examName(e), e.time, e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
+    const rows = await Promise.all([...exams.filter((e) => e.date === date && !isPlan(e)).reverse().map((e) => row(examName(e), e.time, isPending(e) || e.wait ? eventInfo(e).join(' · ') : e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
       ...labs.filter((l) => l.date === date).map((l) => row('Análises ao sangue', '', labValues(l).map((v) => `${v.name} ${showValue(v.value)}`).join(', ') || l.note || 'Sem valores escritos', l.photoId, () => editLab(l, draw)))]);
     releaseUrls(old);
     if (my === seq) box.replaceChildren(...rows);
@@ -235,6 +235,7 @@ export function dayCard(date) {
   const add = (title) => () => editExam(null, draw, { preset: { date, time: date === today() ? nowTime() : '', title }, onResults: openLab(draw) });
   const el = h('section', { class: 'card stack', id: 'day-exams' }, h('h2', null, 'Exames e colheitas'), box,
     btn(BLOOD, add(BLOOD), 'block', { id: 'add-blood' }), btn('Outro exame', add(''), 'block', { id: 'add-exam' }),
+    btn('Marcar para outro dia', () => editExam(null, draw, { preset: { date: '' }, plan: true }), 'block', { id: 'add-mark' }),
     h('a', { class: 'btn-text x-all', href: '#labs/exames' }, 'Ver todos'));
   draw().catch((e) => console.error(e));
   return { el, stop: () => { seq++; releaseUrls(urls); } };

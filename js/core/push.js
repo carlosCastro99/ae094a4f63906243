@@ -55,9 +55,11 @@ export async function post(msg) {
 }
 
 /** O que o sw.js precisa para escolher o texto, fora da base de dados. */
+const json = o => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+const saveDated = async dated => (await caches.open('diario-lembretes')).put(new URL('marcacoes.json', document.baseURI).href, json(dated));
 async function saveTexts(list) {
   const c = await caches.open('diario-lembretes');
-  await c.put(new URL('lembretes.json', document.baseURI).href, new Response(JSON.stringify(list.filter(r => r.on).map(r => ({ label: r.label, time: r.time }))), { headers: { 'Content-Type': 'application/json' } }));
+  await c.put(new URL('lembretes.json', document.baseURI).href, json(list.filter(r => r.on).map(r => ({ label: r.label, time: r.time }))));
 }
 
 async function subscribe() {
@@ -71,20 +73,28 @@ async function subscribe() {
   return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(k.pub) });
 }
 
-async function send(list) {
+// Avisos com data (marcações): ao script só vão os instantes, sem dizer de quê. Um que acabou de passar fica mais
+// meia hora, se já lá estava, porque o script pode ainda não o ter enviado.
+const MAX_DATED = 60;
+const current = (dated, k) => dated.filter(d => d.at > Date.now() || (d.at > Date.now() - 30 * 60e3 && (k.dates || []).includes(d.at)));
+const instants = dated => [...new Set(dated.map(d => d.at))].sort((a, b) => a - b).slice(0, MAX_DATED);
+const ahead = l => (l || []).filter(t => t > Date.now()).join();
+
+async function send(list, dated) {
   const sub = await subscribe(), k = await getPush();
   const { slot, sigs } = await signatures(k.priv, new URL(sub.endpoint).origin);
   const times = [...new Set(list.filter(r => r.on).map(r => r.time))].sort();
-  await saveTexts(list);
-  await post({ acao: 'lembretes', endpoint: sub.endpoint, chave: b64u(k.pub), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, horas: times, slot, sigs });
-  await patch({ on: true, endpoint: sub.endpoint, times: times.join(), syncAt: Date.now(), error: null });
+  const now = current(dated, k), dates = instants(now);
+  await saveTexts(list); await saveDated(now);
+  const a = await post({ acao: 'lembretes', endpoint: sub.endpoint, chave: b64u(k.pub), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, horas: times, datas: dates, slot, sigs });
+  await patch({ on: true, endpoint: sub.endpoint, times: times.join(), dates, dated: a.datas === true, syncAt: Date.now(), error: null });
 }
 
 /** Chamar diretamente de um toque: o iOS só mostra o pedido de autorização assim. */
-export async function enable(list) {
+export async function enable(list, dated = []) {
   if (!supported()) throw new PushError('suporte');
   if (await Notification.requestPermission() !== 'granted') throw new PushError('recusada');
-  await send(list);
+  await send(list, dated);
 }
 /** Onde está cada aviso: agendamento, último envio e última receção neste telemóvel. problem: texto, ou null se estiver tudo bem. */
 export async function status() {
@@ -108,15 +118,19 @@ export async function disable() {
 }
 
 /** Ao abrir a app e ao mudar horas: renova o que o script tem. -> texto do problema, ou null */
-export async function sync(list, force = false) {
+let queue = Promise.resolve(); // um de cada vez: o último a pedir é o que fica no script
+export const sync = (list, dated = [], force = false) => (queue = queue.then(() => syncNow(list, dated, force)));
+async function syncNow(list, dated, force) {
   const k = await getPush();
   if (!k.on) return null;
+  const now = current(dated, k);
+  await saveDated(now).catch(e => console.warn(e));
   try {
     if (!supported()) throw new PushError('suporte');
     if (Notification.permission !== 'granted') throw new PushError('recusada');
     const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-    if (!force && sub && sub.endpoint === k.endpoint && !k.error && Date.now() - k.syncAt < STALE) return null;
-    await send(list);
+    if (!force && sub && sub.endpoint === k.endpoint && !k.error && ahead(k.dates) === ahead(instants(now)) && Date.now() - k.syncAt < STALE) return null;
+    await send(list, dated);
     return null;
   } catch (e) {
     console.warn('lembretes', e);

@@ -1,10 +1,10 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '510914cd', FILES = {
+const VERSION = '4c38acdd', FILES = {
  "css/app.css": "abbdf77bdf1f81a5171e38048e62e7e9bab46e18805150384165ebd14a634054",
- "css/extra.css": "50f0938e59524ac9304d1d3609b722171f75fac27b0255263aaa9100ef254076",
- "drive/Code.gs": "9b33d03357525b783df1bd14d2bfd957a18f3efb64124446a66cddefe3f24ab6",
+ "css/extra.css": "9366c4c0a8bffd83b062577153e8980edd763c41cd67b8da48dd48e41588a63c",
+ "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
  "icons/icon-192.png": "744cbfce0b5eac020e16b721b5d65b5f3c90b090fbc052c02270be9bcf24274b",
@@ -12,10 +12,10 @@ const VERSION = '510914cd', FILES = {
  "icons/logo.svg": "4200dfe381a23b8eadcff51d7314b66dc8933aefb1a217ca82d3c7884afafb20",
  "icons/maskable-512.png": "62ecb8b868da6805468deabf3f31e01a6c6641ef47abb4327b0350bb06914218",
  "index.html": "538b0dd1bcde883112a07bf67e8c8c2c6b7c6c126c77f134dc1ff0f9a2869631",
- "js/app.js": "cb049c1fd836bd6e71d60e2baa14920abe6a4b2505c171fdf2e15eb9a45f759d",
+ "js/app.js": "45635ffc93d82b95c4c697bcc95adeeb3feb33d478acf1ab96496d0b18ce23da",
  "js/core/auto.js": "aa1df742365c0513cf3e85086f0e44e5db808eea6bd6a365369ac1219beb18d1",
  "js/core/backup.js": "fdca36890e00d3abcf8dade367f6f96db240f5258375ec1b481655816ec5797e",
- "js/core/days.js": "fe342ce503408563433f4d0d0fca771eacec2b40ef0a1afcc823ffca3c7b81eb",
+ "js/core/days.js": "43e0dc952879687ad3eb44981f1569c503879b145105827b107126293647f677",
  "js/core/db.js": "eb39a34aba452139eec602131fdeb5dfc5fed117cd3daf3513d0d4a802b629ba",
  "js/core/dor.js": "d8ad07df0fe8910f8f0a32e6e1da1297847c127741e1d32ce462d58af7d0e6a2",
  "js/core/ementa.js": "147d2c434531f638f55b93e39ca09dfe92f05da22e0b3b6f18617d4a0675eb88",
@@ -27,7 +27,7 @@ const VERSION = '510914cd', FILES = {
  "js/core/mood.js": "4c9c09c50e2841e30fac699535b5e1323dbaa7df6ced183ba13cf8d7a795f4ab",
  "js/core/ocr.js": "c8a415e30712458c45fceb7fd0592341cff0f0736357944ce695746189cec6c1",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
- "js/core/push.js": "4137e37e6f916b1f432f3ff9f3a319ca364bedac403b5d3fc463ceae575d2bd7",
+ "js/core/push.js": "bfcf09bb99a11a184bbce2a51a1d36ae2ee6395bf2e12af61049d11f1ad95ec1",
  "js/core/qr.js": "cfae6a8422802c22ab16cb6c840a85fa3830b2c56c68ff36bc8bd499bdd96043",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
  "js/core/scan.js": "d9b1a873e9e1e4afcbae3ac39a17605e7f52d23de8e56ff225d9a15af67c7354",
@@ -36,17 +36,18 @@ const VERSION = '510914cd', FILES = {
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
  "js/core/visitas.js": "28f839538a6a51ca9679495f67106d34e4e5d401c6c805cac16b416fea042d35",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
- "js/extra/altas.js": "7ab43002613b8f6a3f38a00623292ddde78d23c369cda8804f5bfdea382be4cd",
+ "js/extra/altas.js": "4d63e49c99a99d141eb832e5c9654557ce2961f1864422cce5df8d99179ae05d",
  "js/extra/common.js": "970f713cb828ece26e28c6375860278b675d9813a4a5e5a3ebc849cd029ec9bf",
  "js/extra/ementa.js": "a61baa4382f552719a20dc3a16109ee6b1d1c73506cdb419f5f5fb41928261ac",
- "js/extra/exams.js": "f8b07213752aa67bb308bee4b7bed6881501b7d68511d84929123dd1f5b8b752",
+ "js/extra/exams.js": "ec9b74f405d595db32e34d92b3c77cef581f16a468a951c71777450f1a149b29",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",
- "js/extra/labs.js": "251752e3b7a5562006ac10260f7c3dc62005fb8902205f65ea9d7bf9ef174e45",
+ "js/extra/labs.js": "c58a695de16a82f8cdfc6ba485a613efe641f8b02fc117abae305531a559d99c",
  "js/extra/lib/align.js": "fb8acd24f51e40b68a7d340887d04dafd576a8af28c03b52f7e8d33bcd83adb3",
  "js/extra/lib/chart.js": "9294531d2c3baf5e4ce942623a1e35c7fb3a33402711bd21356cedea0f66fe0a",
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
  "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
+ "js/extra/marcar.js": "ff38d0d89fcc617827f52d51d3959c0119da335c1842d9262d80ba943bbd84e3",
  "js/extra/medfoto.js": "67925ba29f50e304c953d06d03d808fd52455489aefad5df4466e572921dc6b9",
  "js/extra/meds.js": "cb4e753fc46ca42abef2355231623c046325b76cf645a40b2b9d122817e24955",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
@@ -57,12 +58,12 @@ const VERSION = '510914cd', FILES = {
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",
  "js/views/fever.js": "005eaef18c771b61df6022202e195db1e8c2494d0fc35b116cef0fc2b5211935",
  "js/views/foto.js": "8449ab95248a94bd45e37f509e1b000ea38fb7c156c06065420411fe6627755c",
- "js/views/hoje.js": "01330bcecb8d4ee80b03ab9225c1b2c82dbd64dd748cf852be37202db48f5817",
+ "js/views/hoje.js": "25421bd05c521c1d18d3be5e8967956331eb047f3a84f12594e6d31f5b33e3d9",
  "js/views/ia.js": "4665efdcafea519c2339fc6681f7c47cebf29f6393833e8db16fabb5b24999ae",
  "js/views/inicio.js": "fe4dfa4c68e445b23082f4f2e194c8e5798b67015973685ad4e3c97f4a5882d0",
- "js/views/lembretes.js": "12600870544f0315360b37466a0d99e2fff0223be649ee052d7c0f3a8544c372",
+ "js/views/lembretes.js": "d18b378a5cdeaf393cebccb7b3c73da89cd55dbbbd9de3366e58030e817031e1",
  "js/views/mais.js": "331f47e7baa3e6fae15081e97fbee4dacf585b5054752df47c9efa53136a8931",
- "js/views/tempo.js": "4bf83588c1611fd5912ce3e8cb2c5c4b612896a7de0e39a8deb1f387e3a0660b",
+ "js/views/tempo.js": "6fbe66e48d3a44055bfe135724156d2d3cfeb50eaf6c94a49b92d23c6f77f794",
  "js/views/visitas.js": "1a0aab4481622c22019c999c404d5dd09dda0b18a3b2eaae2777af0f292af35e",
  "manifest.webmanifest": "208164a3aa45a05186d7ef77e7fa1e5d65a0054162c07f98bdf82e00624b4d17",
  "media/flash.mp4": "11ca928aa044f507dd6f72688807984e53257c56c50f4e6e5adeace06defdcff",
@@ -165,6 +166,14 @@ async function reminderText() {
   } catch (e) { console.warn(e); }
   return null;
 }
+/** Marcações cujo aviso é agora. Os textos são os que a app guardou no telemóvel. */
+async function planTexts() {
+  try {
+    const c = await caches.open('diario-lembretes'), read = async n => { const r = await c.match(abs(n)); return r ? r.json() : null; };
+    const got = (await read('recebido.json') || {}).t || 0, now = Date.now();
+    return (await read('marcacoes.json') || []).filter(x => x.at <= now && now - x.at <= 75 * 60e3 && got < x.at).map(x => x.text);
+  } catch (e) { console.warn(e); return []; }
+}
 const readKey = id => new Promise((res, rej) => {
   const rq = indexedDB.open('diario-pwa');
   rq.onupgradeneeded = () => rq.transaction.abort(); // a base ainda não existe: não a criar aqui
@@ -194,20 +203,21 @@ async function visitNews() {
 // Sem tag: com a mesma tag, um aviso novo podia substituir em silêncio um anterior ainda por ler.
 const notify = (body, data) => self.registration.showNotification('MyHealthAdventure', { body, data, icon: abs('icons/icon-192.png') });
 self.addEventListener('push', e => e.waitUntil((async () => {
-  const text = await reminderText();
+  const text = await reminderText(), plans = await planTexts();
   if (text) await notify(text); // o lembrete não espera pela rede
+  for (const t of plans) await notify(t, { marcacao: true });
   const news = await visitNews();
   for (const n of news) await notify(n, { visitas: true });
-  if (!text && !news.length) await notify(GENERIC);
-  if (text || !news.length) try { await (await caches.open('diario-lembretes')).put(abs('recebido.json'), new Response(JSON.stringify({ t: Date.now() }))); } catch (x) { console.warn(x); }
+  if (!text && !plans.length && !news.length) await notify(GENERIC);
+  if (text || plans.length || !news.length) try { await (await caches.open('diario-lembretes')).put(abs('recebido.json'), new Response(JSON.stringify({ t: Date.now() }))); } catch (x) { console.warn(x); }
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const visits = !!(e.notification.data && e.notification.data.visitas);
+  const visits = !!(e.notification.data && e.notification.data.visitas), plan = !!(e.notification.data && e.notification.data.marcacao);
   e.waitUntil((async () => {
     const w = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(BASE));
-    if (!w) return self.clients.openWindow(BASE + (visits ? '#visitas' : ''));
-    if (visits) w.postMessage({ type: 'visitas' });
+    if (!w) return self.clients.openWindow(BASE + (visits ? '#visitas' : plan ? '#hoje' : ''));
+    if (visits || plan) w.postMessage({ type: visits ? 'visitas' : 'marcacoes' });
     return w.focus();
   })());
 });

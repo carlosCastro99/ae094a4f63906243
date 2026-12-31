@@ -4,6 +4,7 @@
  * - Só acrescenta ficheiros. Não lista, não devolve conteúdos, não substitui e não apaga.
  * - Permissão pedida (drive.file): só alcança os ficheiros que este próprio script criou.
  * - Lembretes: à hora marcada, pede à Apple que mostre uma notificação vazia no telemóvel. O texto é escolhido lá.
+ *   Para exames e consultas marcados, recebe só o dia e a hora do aviso, nunca de que se trata.
  *   Para isso pede mais duas permissões: ligar a serviços externos (só usa *.push.apple.com) e correr a horas certas.
  * - Visitas: serve uma página onde cada pessoa convidada, com um link só dela, marca visitas. Só mostra os horários
  *   livres e as visitas dessa pessoa, nunca as dos outros nem os backups. O QR code de entrada
@@ -159,16 +160,17 @@ function lembretes_(m, p) {
   var certo = PUSH.test(m.endpoint) && /^[\w-]{87}$/.test(m.chave) && /^[\w+\/-]{1,64}$/.test(m.fuso) && m.slot > 0 && m.slot % 1 === 0 &&
     Array.isArray(m.horas) && m.horas.length <= 12 && m.horas.every(function (h) { return HORA.test(h); }) &&
     Array.isArray(m.sigs) && m.sigs.length > 0 && m.sigs.length <= 400 && m.sigs.every(function (s) { return /^[\w-]{86}$/.test(s); });
+  if (m.datas !== undefined && !(Array.isArray(m.datas) && m.datas.length <= 60 && m.datas.every(function (t) { return t > 0 && t % 1 === 0; }))) certo = false;
   if (!certo) return { ok: false, error: 'formato' };
   if (p.getProperty('caiu') === m.endpoint) return { ok: false, error: 'expirou' };
   if (!temGatilho_()) return { ok: false, error: 'gatilho' };
   var antes = JSON.parse(p.getProperty('lembretes') || 'null'), novo = {
-    endpoint: m.endpoint, chave: m.chave, fuso: m.fuso, horas: m.horas, slot: m.slot, n: m.sigs.length,
+    endpoint: m.endpoint, chave: m.chave, fuso: m.fuso, horas: m.horas, datas: m.datas || [], slot: m.slot, n: m.sigs.length,
     desde: antes && antes.horas.join() === m.horas.join() ? antes.desde : Date.now() }; // horas novas não avisam para trás
   var props = { lembretes: JSON.stringify(novo) };
   for (var i = 0; i * TROCO < m.sigs.length; i++) props['s:' + i] = m.sigs.slice(i * TROCO, (i + 1) * TROCO).join('');
   p.setProperties(props);
-  return { ok: true };
+  return { ok: true, datas: true }; // a app fica a saber que este script já aceita avisos com data
 }
 
 function esquecer_(p) {
@@ -188,7 +190,7 @@ function enviarLembretes() {
 
 function verHoras_(p) {
   var c = JSON.parse(p.getProperty('lembretes') || 'null');
-  if (!c || !c.horas.length) return;
+  if (!c) return;
   var agora = Date.now(), hm = Utilities.formatDate(new Date(agora), c.fuso, 'HH:mm').split(':'), min = hm[0] * 60 + Number(hm[1]);
   var feitos = JSON.parse(p.getProperty('avisados') || '{}'), devidos = {};
   c.horas.forEach(function (h) {
@@ -197,13 +199,17 @@ function verHoras_(p) {
     var dia = Utilities.formatDate(new Date(quando), c.fuso, 'yyyy-MM-dd');
     if (feitos[h] !== dia) devidos[h] = dia;
   });
-  if (!Object.keys(devidos).length) return;
+  // Avisos com data, em instantes. 'datado' é o último já enviado.
+  var datado = Number(p.getProperty('datado')) || 0;
+  var datas = (c.datas || []).filter(function (t) { return t <= agora && agora - t <= ATRASO * 60000 && t > datado; });
+  if (!Object.keys(devidos).length && !datas.length) return;
   var r = enviar_(p, c, agora);
   p.setProperty('ultimo', JSON.stringify({ t: agora, ok: r.ok, erro: r.erro, detalhe: r.detalhe, horas: Object.keys(devidos) }));
   if (!r.ok) return; // tenta outra vez daqui a 5 minutos, até ATRASO
   var fica = {};
   c.horas.forEach(function (h) { var d = devidos[h] || feitos[h]; if (d) fica[h] = d; });
   p.setProperty('avisados', JSON.stringify(fica));
+  if (datas.length) p.setProperty('datado', String(Math.max.apply(null, datas)));
 }
 
 function b64u_(t) { return Utilities.base64EncodeWebSafe(t).replace(/=+$/, ''); }

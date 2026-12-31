@@ -6,6 +6,7 @@ import { autosaver } from '../extra/common.js';
 import { dayCard } from '../extra/labs.js';
 import { dayMenuCard } from '../extra/ementa.js';
 import { dayLeaveCard } from '../extra/altas.js';
+import { plansCard } from '../extra/marcar.js';
 import { trail } from '../core/trail.js';
 import { MEASURES, fmtMeasure, doubt } from '../core/sanity.js';
 import { icons } from '../core/icons.js';
@@ -516,7 +517,7 @@ export async function render(root, [param] = []) {
   const noteCard = h('section', { class: 'card stack' }, h('h2', null, 'Notas'), noteBox,
     h('button', { type: 'button', class: 'btn btn-block', id: 'add-note', onClick: () => noteSheet() }, ico('plus'), 'Juntar nota'), recBox, audioBox);
   const exams = dayCard(date), examBox = exams.el;
-  const leave = dayLeaveCard(date), leaveBox = leave.el;
+  const leave = dayLeaveCard(date), leaveBox = leave.el, marks = isToday ? plansCard() : null;
   const body = h('div', { class: 'stack' });
   const layout = () => {
     const bad = day.badDay;
@@ -530,7 +531,7 @@ export async function render(root, [param] = []) {
   drawSymptoms(); drawTransit(); drawFluids(); drawNotes(); drawRec();
   await Promise.all([drawMeals(), drawAudio(), drawStatus()]);
   layout();
-  root.append(...head, h('div', { class: 'stack' }, status, leave.top, guests, menuBox, late, body));
+  root.append(...head, h('div', { class: 'stack' }, status, leave.top, marks && marks.el, guests, menuBox, late, body));
 
   drawMenu().catch(e => console.warn('ementa', e));
 
@@ -542,6 +543,7 @@ export async function render(root, [param] = []) {
     stopRec && stopRec();
     exams.stop();
     leave.stop();
+    marks && marks.stop();
     releaseUrls(urls);
   };
 }
