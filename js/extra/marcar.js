@@ -2,8 +2,9 @@
 // pede para confirmar, adiar ou juntar resultados. O estado de cada marcação está descrito em core/days.js.
 import { all, get, update } from '../core/db.js';
 import { nowTime, isDate } from '../core/util.js';
+import { icons } from '../core/icons.js';
 import { isPending, isDue, planName, byWhen } from '../core/days.js';
-import { h, sheet, toast, today, addDays, btn, field, onChange } from './common.js';
+import { h, sheet, toast, today, addDays, btn, field, guard, onChange } from './common.js';
 import { BLOOD, editExam } from './exams.js';
 import { openLab } from './labs.js';
 import { editor, editorOf, area, base, day, hour, planWhen, row } from './altas.js';
@@ -56,9 +57,9 @@ export function askButtons(e, done) {
 }
 
 const FEW = 4;
-/** Cartão no topo do Hoje, só quando há marcações por acontecer ou resultados à espera. */
+/** Lista de tarefas no topo do Hoje: o que é para confirmar ou juntar tem um círculo para tocar; o que ainda vem, um calendário. */
 export function plansCard() {
-  const box = h('div', { class: 'stack-s' }), el = h('section', { class: 'card stack-s', id: 'plans', hidden: true }, h('h2', null, 'Marcações'), box);
+  const box = h('div', { class: 'stack-s' }), el = h('section', { class: 'card stack-s', id: 'plans', hidden: true }, h('h2', null, 'A fazer'), box);
   let seq = 0, full = false;
   const open = (e) => { const f = editorOf(e) || (e.type === 'exame' && editExam); if (f) f(e, draw, { onResults: openLab(draw) }); else location.hash = '#tempo'; };
   const draw = async () => {
@@ -67,15 +68,19 @@ export function plansCard() {
     const l = events.filter(isPending).sort(byWhen), due = l.filter(isDue), next = l.filter((e) => !isDue(e));
     // Uma colheita deixa de estar à espera quando as análises desse dia são escritas.
     const wait = events.filter((e) => e.done && e.wait && !(isBlood(e) && labs.some((x) => x.date === e.date))).sort(byWhen);
-    const one = (e, sub, tap) => row(planName(e), [planWhen(e), ...sub].filter(Boolean).join(' · '), tap);
+    const one = (e, sub, tap, tick) => h('div', { class: 'x-todo' }, tick
+      ? h('button', { type: 'button', class: 'x-tick', 'aria-label': `${tick}: ${planName(e)}`, onClick: guard(() => (e.done ? resultsSheet(e, draw) : happened(e, draw))) }, h('i'))
+      : h('span', { class: 'x-soon', html: icons.today, 'aria-hidden': 'true' }), row(planName(e), [planWhen(e), ...sub].filter(Boolean).join(' · '), tap));
+    const now = today() + nowTime(), late = (e) => e.date + (e.time || '99') < now && 'Já passou, confirma ou adia';
     el.hidden = !(l.length || wait.length);
-    box.replaceChildren(...due.map((e) => h('div', { class: 'stack-s x-due' }, one(e, [e.place, e.prep], () => open(e)), askButtons(e, draw))),
-      ...wait.map((e) => one(e, ['À espera dos resultados'], () => resultsSheet(e, draw))),
+    box.replaceChildren(...due.map((e) => h('div', { class: 'stack-s x-due' }, one(e, [late(e), e.place, e.prep], () => open(e), 'Já aconteceu'), askButtons(e, draw))),
+      ...wait.map((e) => one(e, ['À espera dos resultados'], () => resultsSheet(e, draw), 'Juntar resultados')),
       ...(full ? next : next.slice(0, FEW)).map((e) => one(e, [e.place, e.prep], () => open(e))),
       ...(!full && next.length > FEW ? [btn(`Ver mais ${next.length - FEW}`, () => { full = true; draw(); }, 'block')] : []));
   };
   const run = () => draw().catch((e) => console.error(e));
   run();
-  const off = onChange(['events', 'labs'], run);
-  return { el, stop: () => { seq++; off(); } };
+  const off = onChange(['events', 'labs'], run), tick = setInterval(run, 60e3); // a hora passa com a app aberta
+  document.addEventListener('visibilitychange', run);
+  return { el, stop: () => { seq++; off(); clearInterval(tick); document.removeEventListener('visibilitychange', run); } };
 }
