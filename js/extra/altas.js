@@ -2,10 +2,11 @@
 import { all, get, put, update, del, uuid } from '../core/db.js';
 import { confirmSheet, nowTime, releaseUrls, isDate } from '../core/util.js';
 import { icons } from '../core/icons.js';
-import { eventName, eventType, eventInfo, backText, isPlan, byWhen, returnOf, currentLeave, inForce } from '../core/days.js';
+import { eventName, eventInfo, backText, isPlan, byWhen, returnOf, currentLeave, inForce, stamp, isPending, planName } from '../core/days.js';
 import { h, sheet, toast, fmtDate, addDays, today, btn, field, chip, autosaver, onChange } from './common.js';
 import { thumbs, viewPhoto } from './exams.js';
 import { scanSheet } from './scan.js';
+import { askButtons } from './marcar.js';
 import { editMed } from './meds.js';
 
 const when = (d, t) => fmtDate(d) + (t ? ` às ${t}` : '');
@@ -13,13 +14,13 @@ const allEvents = () => all('events');
 const rxOf = (alta, events) => events.filter((e) => e.type === 'receita' && e.altaId === alta.id).sort(byWhen);
 
 /**
- * Painel comum: grava enquanto se escreve, com as páginas digitalizadas. o: { heading, fields(cur, touch, redraw), check(cur), scan, extra(cur, leaveTo), wipe }
+ * Painel comum: grava enquanto se escreve, com as páginas digitalizadas. o: { heading, fields(cur, touch, redraw), check(cur), scan, extra(cur, leaveTo), wipe, plan, actions(cur, touch) em vez dos botões habituais, sem mudar o estado da marcação }
  * Um registo novo só se grava depois de alguma alteração, ou ao concluir.
  */
-function editor(e, cur, done, o) {
+export function editor(e, cur, done, o) {
   const urls = [];
   let removed = false, dirty = !!e, next = null, s = null;
-  const auto = autosaver(async () => { if (!removed && dirty && isDate(cur.date)) await put('events', { ...cur, title: cur.title.trim(), note: cur.note.trim() }); });
+  const auto = autosaver(async () => { if (!removed && dirty && isDate(cur.date)) { const r = { ...cur, title: (cur.title || '').trim(), note: (cur.note || '').trim() }; await put('events', o.actions ? r : stamp(r, e, o.plan)); } });
   const touch = () => { dirty = true; auto.touch(); };
   const wipe = async () => {
     await auto.flush(); removed = true;
@@ -54,7 +55,7 @@ function editor(e, cur, done, o) {
   s = sheet({
     title: o.heading, closeLabel: null,
     content: h('div', { class: 'stack' }, o.fields(cur, touch), pages, extra),
-    actions: [
+    actions: o.actions ? o.actions(cur, touch) : [
       { label: 'Concluir', kind: 'primary', onClick: () => {
         const bad = o.check?.(cur);
         if (bad) { toast(bad, 'warn'); return false; }
@@ -78,11 +79,11 @@ function editor(e, cur, done, o) {
 }
 
 const text = (cur, key, touch, attrs = {}) => h('input', { type: 'text', value: cur[key] || '', autocomplete: 'off', ...attrs, onInput: (e) => { cur[key] = e.target.value; touch(); } });
-const area = (cur, key, touch, attrs = {}) => h('textarea', { rows: 4, value: cur[key] || '', ...attrs, onInput: (e) => { cur[key] = e.target.value; touch(); } });
+export const area = (cur, key, touch, attrs = {}) => h('textarea', { rows: 4, value: cur[key] || '', ...attrs, onInput: (e) => { cur[key] = e.target.value; touch(); } });
 /** need: a data não pode ficar vazia; enquanto estiver, mantém-se a anterior. */
-const day = (cur, key, touch, need) => h('input', { type: 'date', value: cur[key] || '', onInput: (e) => { if (need && !e.target.value) return; cur[key] = e.target.value; touch(); } });
-const hour = (cur, key, touch) => h('input', { type: 'time', value: cur[key] || '', onInput: (e) => { cur[key] = e.target.value; touch(); } });
-const base = (type, preset, e) => ({ id: uuid(), date: '', time: '', type, title: '', note: '', ...preset, ...e, photoIds: [...(e?.photoIds || [])] });
+export const day = (cur, key, touch, need) => h('input', { type: 'date', value: cur[key] || '', onInput: (e) => { if (need && !e.target.value) return; cur[key] = e.target.value; touch(); } });
+export const hour = (cur, key, touch) => h('input', { type: 'time', value: cur[key] || '', onInput: (e) => { cur[key] = e.target.value; touch(); } });
+export const base = (type, preset, e) => ({ id: uuid(), date: '', time: '', type, title: '', note: '', ...preset, ...e, photoIds: [...(e?.photoIds || [])] });
 
 export function editAlta(e, done, { preset } = {}) {
   const cur = base('alta', { date: today(), time: nowTime(), temp: true, back: '', backTime: '', ...preset }, e);
@@ -130,7 +131,7 @@ export function editReceita(e, done, { alta } = {}) {
 export function editPlan(e, done, { preset } = {}) {
   const cur = base('consulta', { out: true, place: '', prep: '', ...preset }, e);
   editor(e, cur, done, {
-    heading: e ? 'Alterar marcação' : 'Consulta ou exame', scan: 'Digitalizar a marcação ou o relatório',
+    heading: e ? 'Alterar marcação' : 'Consulta ou exame', scan: 'Digitalizar a marcação ou o relatório', plan: true,
     fields: (c, touch) => {
       const kind = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tipo' });
       const draw = () => kind.replaceChildren(...[['consulta', 'Consulta'], ['exame', 'Exame']].map(([k, l]) => chip(l, c.type === k, () => { c.type = k; draw(); touch(); })));
@@ -164,14 +165,13 @@ function returnSheet(alta, done) {
 }
 const returnLabel = (alta) => (alta.temp ? 'Já voltei ao hospital' : 'Voltei a ser internado');
 
-const planWhen = (e) => { const t = today(), d = e.date === t ? 'Hoje' : e.date === addDays(t, 1) ? 'Amanhã' : fmtDate(e.date); return d + (e.time ? ` às ${e.time}` : ''); };
-const planName = (e) => (e.title ? `${eventType(e)}: ${e.title}` : eventType(e));
-const row = (name, sub, onTap) => h('button', { type: 'button', class: 'meal', onClick: onTap }, h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub)));
+export const planWhen = (e) => { const t = today(), d = e.date === t ? 'Hoje' : e.date === addDays(t, 1) ? 'Amanhã' : fmtDate(e.date); return d + (e.time ? ` às ${e.time}` : ''); };
+export const row = (name, sub, onTap) => h('button', { type: 'button', class: 'meal', onClick: onTap }, h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub)));
 const rxName = (r) => r.title || 'Receita digitalizada';
 const rxSub = (r) => [r.note, r.to && `Até ${fmtDate(r.to)}`].filter(Boolean).join(' · ');
 const leaveSub = (a, late) => (!a.temp ? `Desde ${when(a.date, a.time)}` : late ? `O regresso estava previsto para ${when(a.back, a.backTime)}` : backText(a));
 
-/** Ecrã Hoje: o cartão, e em cima uma linha só quando há alta em curso ou uma marcação para hoje ou amanhã. */
+/** Ecrã Hoje: o cartão, e em cima uma linha só quando há alta em curso. As marcações têm o seu cartão, em marcar.js. */
 export function dayLeaveCard(date) {
   const list = h('div'), buttons = h('div', { class: 'stack-s' }), top = h('div', { class: 'status', hidden: true });
   const el = h('section', { class: 'card stack', id: 'day-leave' }, h('h2', null, 'Altas e consultas'), list, buttons, h('a', { class: 'btn-text x-all', href: '#altas' }, 'Ver tudo'));
@@ -191,10 +191,9 @@ export function dayLeaveCard(date) {
       leave && btn('Juntar receita para casa', () => editReceita(null, draw, { alta: leave }), 'block', { id: 'add-rx' }),
       !leave && btn('Registar alta', () => editAlta(null, draw, { preset: isToday ? {} : { date, time: '' } }), 'block', { id: 'add-leave' }),
       btn('Marcar consulta ou exame', () => editPlan(null, draw, { preset: isToday ? {} : { date } }), 'block', { id: 'add-plan' })].filter(Boolean));
-    const soon = isToday ? next.filter((e) => e.date <= addDays(t, 1)) : [];
     const link = (href, ico, title, sub, warn) => h('a', { href, class: warn ? 'warn' : '', style: { gridColumn: '1 / -1' } }, h('span', { html: icons[ico], style: { display: 'contents' } }), h('div', null, h('b', null, title), h('span', null, sub)));
-    top.hidden = !leave && !soon.length;
-    top.replaceChildren(...[leave && link('#altas', 'home', eventName(leave), leaveSub(leave, late), late), ...soon.map((e) => link('#altas/consultas', 'today', planName(e), [planWhen(e), e.place].filter(Boolean).join(' · ')))].filter(Boolean));
+    top.hidden = !leave;
+    top.replaceChildren(...[leave && link('#altas', 'home', eventName(leave), leaveSub(leave, late), late)].filter(Boolean));
   };
   draw().catch((e) => console.error(e));
   return { el, top, stop: () => { seq++; } };
@@ -216,7 +215,7 @@ export function render(root, [param] = []) {
       btn('Alterar a alta ou os documentos', () => editAlta(a, draw), 'block'));
   };
   const planCard = (e) => h('section', { class: 'card stack-s x-plan' }, h('h2', null, planName(e)), h('p', { class: 'muted' }, planWhen(e)),
-    eventInfo(e).map((t) => h('p', { class: 'x-pre' }, t)), e.photoIds?.length > 0 && thumbs(e.photoIds, urls, (id) => viewPhoto(id)), btn('Alterar', () => editPlan(e, draw)));
+    eventInfo(e).map((t) => h('p', { class: 'x-pre' }, t)), e.photoIds?.length > 0 && thumbs(e.photoIds, urls, (id) => viewPhoto(id)), askButtons(e, draw), btn('Alterar', () => editPlan(e, draw)));
   async function draw() {
     const my = ++seq, events = await allEvents();
     if (!alive || my !== seq) return;
@@ -226,7 +225,7 @@ export function render(root, [param] = []) {
       const l = events.filter((e) => e.type === 'alta').sort(byWhen).reverse(), leave = currentLeave(events);
       body = [btn('Registar alta', () => editAlta(null, draw), 'primary btn-block'), !l.length && h('p', { class: 'card empty' }, 'Ainda não há altas registadas. As receitas para casa ficam dentro de cada alta.'), l.map((a) => altaCard(a, events, leave))];
     } else {
-      const l = events.filter(isPlan).sort(byWhen), next = l.filter((e) => e.date >= today()), past = l.filter((e) => e.date < today()).reverse();
+      const l = events.filter(isPlan).sort(byWhen), now = (e) => e.date >= today() || isPending(e), next = l.filter(now), past = l.filter((e) => !now(e)).reverse();
       body = [btn('Marcar consulta ou exame', () => editPlan(null, draw), 'primary btn-block'), !l.length && h('p', { class: 'card empty' }, 'Ainda não há consultas nem exames marcados.'),
         next.map(planCard), past.length > 0 && [h('h2', { class: 'x-h' }, 'Já passaram'), past.map(planCard)]];
     }

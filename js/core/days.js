@@ -1,6 +1,6 @@
 // Textos "Dia N" coerentes em toda a app.
 import { all } from './db.js';
-import { dayNumber, treatmentDay, diffDays, plural, fmtDate, nowTime, today } from './util.js';
+import { dayNumber, treatmentDay, diffDays, plural, fmtDate, nowTime, today, addDays, localDate } from './util.js';
 /** Depois de uma alta (e até novo internamento) deixa de se dizer "de internamento". */
 export function dischargedOn(date, events) {
   const ev = events.filter(e => (e.type === 'alta' || e.type === 'internamento') && e.date <= date).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -31,7 +31,7 @@ export const isPlan = e => e.type === 'consulta' || (e.type === 'exame' && !!e.o
 const at = (d, t) => fmtDate(d) + (t ? ` às ${t}` : '');
 export const backText = e => e.back ? `Regresso previsto: ${at(e.back, e.backTime)}` : 'Regresso por marcar';
 /** O que cada tipo tem a mais, seguido da nota. */
-export const eventInfo = e => [e.type === 'alta' && e.temp ? backText(e) : null, e.type === 'receita' && e.to ? `até ${fmtDate(e.to)}` : null, e.place, e.prep, e.note].filter(Boolean);
+export const eventInfo = e => [e.type === 'alta' && e.temp ? backText(e) : null, e.type === 'receita' && e.to ? `até ${fmtDate(e.to)}` : null, e.place, e.prep, e.note, planState(e)].filter(Boolean);
 export const byWhen = (a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''));
 const moves = events => events.filter(e => e.type === 'alta' || e.type === 'internamento').sort(byWhen);
 /** O internamento que se seguiu a uma alta, se já houve. */
@@ -44,5 +44,38 @@ export function inForce(r, date, events) {
   if (r.to) return date <= r.to;
   const a = events.find(e => e.id === r.altaId), b = a && returnOf(a, events);
   return !b || date <= b.date;
+}
+// ---- marcações: o que se escreve antes de acontecer. marked: foi marcado para o futuro; done: já aconteceu;
+//  wait: aconteceu e faltam os resultados; moved: o dia em que estava antes de ser adiado.
+const PLANS = ['exame', 'consulta', 'transfusao', 'tratamento', 'outro'];
+// Sem marked, é de uma versão anterior: conta como marcação se foi escrito antes do dia.
+const isMarked = e => e.marked ?? ((e.type === 'exame' || e.type === 'consulta') && !!e.updatedAt && localDate(new Date(e.updatedAt)) < e.date);
+/** Marcado e ainda por confirmar. */
+export const isPending = e => PLANS.includes(e.type) && !e.done && (e.date > today() || isMarked(e));
+/** Chegou o dia: falta dizer se aconteceu. */
+export const isDue = e => isPending(e) && e.date <= today();
+export const planName = e => (e.type === 'consulta' && e.title ? `Consulta: ${e.title}` : eventName(e));
+function planState(e) {
+  return [isDue(e) ? 'Por confirmar' : e.done && e.wait ? 'À espera dos resultados' : null, e.moved && `Adiado, estava para ${fmtDate(e.moved)}`].filter(Boolean).join('. ');
+}
+/** O registo a gravar, já com o estado de marcação. old: como estava ao abrir; plan: veio de "marcar", e hoje sem hora também conta. */
+export function stamp(cur, old, plan) {
+  if (!PLANS.includes(cur.type)) return cur;
+  const t = today(), ahead = cur.date > t || (cur.date === t && (cur.time ? cur.time > nowTime() : !!plan && !old));
+  if (ahead && (!old?.done || cur.date !== old.date || (cur.time || '') !== (old.time || ''))) return { ...cur, marked: true, done: false, wait: false };
+  const added = old && ((cur.photoIds || []).length > (old.photoIds || []).length || (cur.note || '').trim() !== (old.note || ''));
+  return { ...cur, marked: old ? isMarked(old) : false, wait: !!cur.wait && !added };
+}
+/** Avisos no iPhone: na véspera, antes da hora e, depois, a perguntar se aconteceu. -> [{ at, text }] por ordem */
+export function notices(events) {
+  const ms = (d, t) => new Date(`${d}T${t}:00`).getTime(), out = [];
+  for (const e of events.filter(isPending)) {
+    const { date: d, time: t } = e, name = planName(e), when = t ? ` às ${t}` : '';
+    out.push({ at: ms(addDays(d, -1), '18:00'), text: `Amanhã${when}: ${name}` });
+    if (!t) out.push({ at: ms(d, '09:00'), text: `Hoje: ${name}` });
+    else if (t >= '09:00') out.push({ at: ms(d, t) - 36e5, text: `Hoje${when}: ${name}` }); // mais cedo do que isso, basta o da véspera
+    out.push({ at: !t ? ms(d, '18:00') : t < '08:00' ? ms(d, '09:00') : t > '20:30' ? ms(addDays(d, 1), '09:00') : ms(d, t) + 36e5, text: `Já aconteceu? ${name}. Confirma, adia ou junta os resultados.` });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 export const dayTitles = async (date, s) => titles(date, s, await all('events'));

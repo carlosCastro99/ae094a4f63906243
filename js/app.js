@@ -1,6 +1,6 @@
 import { getSettings, rawSettings } from './core/settings.js';
 import { install, logError } from './core/errlog.js';
-import { h, errorText, today, isDate } from './core/util.js';
+import { h, errorText, today, isDate, debounce } from './core/util.js';
 import { icons } from './core/icons.js';
 import * as offline from './core/offline.js';
 import { initAuto } from './core/auto.js';
@@ -93,8 +93,13 @@ const midnight = () => {
 document.addEventListener('visibilitychange', midnight);
 setInterval(midnight, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncVisits(); });
+// Marcou, adiou ou confirmou: acertar os avisos. Sem rede, fica para quando houver.
+const plans = debounce(() => syncReminders({ quiet: true }).catch(e => console.warn(e)), 2500);
+window.addEventListener('db:change', e => { if (e.detail.store === 'events') plans(); });
+window.addEventListener('online', plans);
+document.addEventListener('visibilitychange', () => { document.hidden ? plans.flush() : plans(); });
 // Tocar num aviso de visita com a app já aberta.
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'visitas') { syncVisits(true); location.hash = '#visitas'; } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'visitas') { syncVisits(true); location.hash = '#visitas'; } else if (e.data && e.data.type === 'marcacoes') location.hash = '#hoje'; });
 
 // ---- teclado do iOS por cima dos painéis
 if (window.visualViewport) {
