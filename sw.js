@@ -1,9 +1,9 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = 'e1a00812', FILES = {
+const VERSION = 'a5ee4253', FILES = {
  "css/app.css": "abbdf77bdf1f81a5171e38048e62e7e9bab46e18805150384165ebd14a634054",
- "css/extra.css": "54c206f6959bcf27bee38c0ae00f9290be7cb22aafe9cf45d47a8343242510c1",
+ "css/extra.css": "af95bde6bcd160640ae005567a7d56067c59aa6f8e08636c9dd96a4dbd0e3825",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
@@ -30,7 +30,7 @@ const VERSION = 'e1a00812', FILES = {
  "js/core/push.js": "bfcf09bb99a11a184bbce2a51a1d36ae2ee6395bf2e12af61049d11f1ad95ec1",
  "js/core/qr.js": "cfae6a8422802c22ab16cb6c840a85fa3830b2c56c68ff36bc8bd499bdd96043",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
- "js/core/scan.js": "d9b1a873e9e1e4afcbae3ac39a17605e7f52d23de8e56ff225d9a15af67c7354",
+ "js/core/scan.js": "e553c1529e68a1057b410471e622bc261ee002b35d8a0008e51db43d785d08cd",
  "js/core/settings.js": "73cee0441714337cfdd16def97c1046d682a4ad5cec4afe29b62dac3f2591e70",
  "js/core/trail.js": "0247a0a469b3e52a9687ada410e527762b8d529611b51f6321cef773831c16aa",
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
@@ -39,9 +39,9 @@ const VERSION = 'e1a00812', FILES = {
  "js/extra/altas.js": "a11806a7dacca5fda3786a559b4898c3c19a155e445208e81886d7b267c5ed4a",
  "js/extra/common.js": "7ca53fb0cd66473c86d228cee5e7511a853b7e5cea341de5501067f346acaead",
  "js/extra/ementa.js": "a61baa4382f552719a20dc3a16109ee6b1d1c73506cdb419f5f5fb41928261ac",
- "js/extra/exams.js": "616142e9f665ff28ded7d4f0efa365c9e470bdf17b033e553c979fc4842ccf5a",
+ "js/extra/exams.js": "5627b8ead28e7a79c82439d380354bda1dfd9eb84f0fddcee13d7eaacbd5ccfc",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",
- "js/extra/labs.js": "c58a695de16a82f8cdfc6ba485a613efe641f8b02fc117abae305531a559d99c",
+ "js/extra/labs.js": "e631fc389af627f68a2957488318af0424ad7aa07c8d13434be74a23c4f8061e",
  "js/extra/lib/align.js": "fb8acd24f51e40b68a7d340887d04dafd576a8af28c03b52f7e8d33bcd83adb3",
  "js/extra/lib/chart.js": "9294531d2c3baf5e4ce942623a1e35c7fb3a33402711bd21356cedea0f66fe0a",
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
@@ -52,7 +52,7 @@ const VERSION = 'e1a00812', FILES = {
  "js/extra/meds.js": "cb4e753fc46ca42abef2355231623c046325b76cf645a40b2b9d122817e24955",
  "js/extra/questions.js": "4e62f2b8fa465f255c6a2701712d3cfe52b86377b8e1abe53c0caca403f6cab3",
  "js/extra/report.js": "ab79b082fe6d966bf8fef8ed6c27a8163a921a6c4c4263152fd5109aa21f3a3d",
- "js/extra/scan.js": "fb2f412497aa92dd7f7a72791ed0d129ce5d04fdd6d869bf050748bda4756c08",
+ "js/extra/scan.js": "d5b6a50499f26da49ebaef7398deb0529d7c26ab21b735e926df2c2bc51dc2b1",
  "js/extra/timelapse.js": "27c98b3c32d225600419c7557106a015fca213154d6d709534652ecb44a4b736",
  "js/views/backup.js": "607bacc68a2f8f8b4522e1c87f783cba45c9d7dae6222b79fcfa94d63971751c",
  "js/views/erros.js": "4e4f231471e4ceee964d8ed601154907c2df35355b84bc9ec34759ce123fee55",

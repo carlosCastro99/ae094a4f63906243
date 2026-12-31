@@ -5,7 +5,7 @@ import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, 
 import { lineChart, fmtNum } from './lib/chart.js';
 import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
-import { BLOOD, allExams, examCard, examName, editExam, saveReport, viewPhoto } from './exams.js';
+import { BLOOD, allExams, examCard, examName, editExam, scanReport, viewPhoto } from './exams.js';
 
 const REFS = 'labRefs';
 const TABS = [['valores', 'Análises'], ['exames', 'Exames'], ['graficos', 'Gráficos']];
@@ -149,8 +149,8 @@ export function editLab(l, done, day = today()) {
     const f = file.files[0]; file.value = '';
     if (!f) return;
     try {
-      toast('A guardar a fotografia');
-      const rec = await saveReport(f, cur.date);
+      const rec = await scanReport(f, cur.date);
+      if (!rec) return;
       const old = cur.photoId;
       cur.photoId = rec.id; auto.touch(); await auto.flush();
       if (old) await del('photos', old);
@@ -158,7 +158,7 @@ export function editLab(l, done, day = today()) {
     } catch (e) { toast(`A fotografia não foi guardada: ${e.message}`, 'danger'); }
   } });
   const drawPhoto = () => photo.replaceChildren(...[file,
-    btn(cur.photoId ? 'Trocar a fotografia do relatório' : 'Fotografar ou escolher o relatório', () => file.click(), 'block'),
+    btn(cur.photoId ? 'Trocar a página do relatório' : 'Digitalizar o relatório', () => file.click(), 'block'),
     cur.photoId && btn('Ver relatório', () => viewPhoto(cur.photoId), 'block'),
     cur.photoId && h('button', { type: 'button', class: 'btn-text', onClick: async () => {
       if (!await confirmSheet({ title: 'Apagar esta fotografia?', text: 'Os valores escritos ficam guardados.', ok: 'Apagar', danger: true })) return;

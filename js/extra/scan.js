@@ -1,6 +1,6 @@
 // Painel de digitalização: uma fotografia de um papel entra, uma página direita e legível sai.
 import { canvasBlob } from '../core/util.js';
-import { findPage, straighten, whiten, convex, WHOLE } from '../core/scan.js';
+import { findPage, straighten, looksA4, whiten, convex, WHOLE } from '../core/scan.js';
 import { h, sheet, toast, btn, chip } from './common.js';
 
 const canvas = (w, hh) => Object.assign(document.createElement('canvas'), { width: w, height: hh });
@@ -18,8 +18,15 @@ async function load(file, max = 3000) {
   } finally { URL.revokeObjectURL(url); }
 }
 function detect(src) {
-  const k = 360 / Math.max(src.width, src.height), s = canvas(Math.round(src.width * k), Math.round(src.height * k));
-  s.getContext('2d').drawImage(src, 0, 0, s.width, s.height);
+  // Reduzir a metade de cada vez faz a média dos pontos: sem isso, o ruído esconde a borda de uma folha branca numa mesa branca.
+  let s = src;
+  for (const end = 400; ;) {
+    const k = Math.max(0.5, end / Math.max(s.width, s.height)), c = canvas(Math.max(8, Math.round(s.width * k)), Math.max(8, Math.round(s.height * k)));
+    c.getContext('2d').drawImage(s, 0, 0, c.width, c.height);
+    if (s !== src) free(s);
+    s = c;
+    if (Math.max(s.width, s.height) <= end + 1) break;
+  }
   const c = findPage(pixels(s)); free(s);
   return c;
 }
@@ -27,13 +34,16 @@ function detect(src) {
 /** Abre a fotografia para recortar. -> {blob, w, h}, ou null se a página for posta de lado. */
 export async function scanSheet(file, title = 'Digitalizar') {
   let src = await load(file), out = null, clean = true, adjusting, blob = null, result = null;
-  const found = detect(src);
-  let quad = structuredClone(found || WHOLE);
+  let found = detect(src), page = null; // page: formato A4; null = a app decide pelas proporções da folha
+  const START = [[0.08, 0.08], [0.92, 0.08], [0.92, 0.92], [0.08, 0.92]]; // para dentro, para os cantos se verem bem
+  let quad = structuredClone(found || START);
   adjusting = !found;
   const box = h('div', { class: 'stack' });
 
+  let a4 = false;
   const make = () => {
-    const img = straighten(pixels(src), quad);
+    a4 = page ?? looksA4(src.width, src.height, quad);
+    const img = straighten(pixels(src), quad, a4);
     if (clean) whiten(img);
     free(out); out = canvas(img.width, img.height);
     out.getContext('2d').putImageData(img, 0, 0);
@@ -46,6 +56,11 @@ export async function scanSheet(file, title = 'Digitalizar') {
     const q = quad.map(([a, b]) => [1 - b, a]);
     quad = [q[3], q[0], q[1], q[2]];
     draw();
+  };
+  const automatic = () => {
+    const q = detect(src);
+    if (!q) { toast('Não encontrei a folha. Puxa os cantos à mão, ou fotografa-a outra vez com toda a borda à vista.', 'warn'); return; }
+    quad = q; found = q; page = null; adjusting = false; draw();
   };
   const color = (v) => () => { clean = v; draw(); };
 
@@ -76,12 +91,16 @@ export async function scanSheet(file, title = 'Digitalizar') {
   const draw = () => {
     if (!adjusting) make();
     box.replaceChildren(...(adjusting ? [
-      h('p', { class: 'small muted' }, found ? 'Puxa os quatro cantos até aos cantos da folha.' : 'Não encontrei a folha sozinho. Puxa os quatro cantos até aos cantos da folha, ou continua com a fotografia toda.'),
+      h('p', { class: 'small muted' }, found ? 'Puxa os quatro cantos até aos cantos da folha.' : 'Não encontrei a folha sozinho. Puxa os quatro cantos verdes até aos cantos da folha.'),
       corners(),
+      btn('Recorte automático', automatic, 'block'),
       h('div', { class: 'x-actions' }, btn('Rodar', turn), btn('Foto toda', () => { quad = structuredClone(WHOLE); draw(); }))] : [
+      h('p', { class: 'small muted' }, 'Confirma a página. Se o recorte não ficou certo, ajusta-o.'),
       out,
+      btn('Ajustar o recorte', () => { adjusting = true; draw(); }, 'block'),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Formato' }, chip('Página A4', a4, () => { page = true; draw(); }), chip('Tamanho livre', !a4, () => { page = false; draw(); })),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Aspeto' }, chip('Papel branco', clean, color(true)), chip('Como na foto', !clean, color(false))),
-      h('div', { class: 'x-actions' }, btn('Rodar', turn), btn('Ajustar cantos', () => { adjusting = true; draw(); }))]));
+      btn('Rodar', turn, 'block')]));
     if (s) s.buttons[0].textContent = adjusting ? 'Recortar' : 'Guardar página';
   };
   let s = null;
