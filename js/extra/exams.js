@@ -16,14 +16,15 @@ export const examWhen = (e) => [e.date > today() ? 'Marcado' : null, fmtDate(e.d
 /** Fotografia de relatório. São guardadas com mais resolução do que o normal: são para se ler. */
 export const saveReport = async (file, date) => put('photos', { id: uuid(), date, time: nowTime(), kind: 'relatorio', ...await resizeImage(file, 2200, 0.88), backedUp: false, eyes: null });
 
-export async function viewPhoto(id, onDelete) {
+/** more: outras ações, antes de apagar. */
+export async function viewPhoto(id, onDelete, more = []) {
   const p = await get('photos', id);
   if (!p?.blob) { toast('A fotografia já não existe', 'warn'); return; }
   const url = URL.createObjectURL(p.blob);
   const img = h('img', { src: url, alt: `Fotografia de ${fmtDate(p.date, 'medium')}`, class: 'x-report-img' });
   img.addEventListener('click', () => img.classList.toggle('big'));
   sheet({ title: 'Fotografia', content: [h('p', { class: 'muted small' }, 'Toca na imagem para ampliar.'), h('div', { class: 'x-scroll' }, img)], onClose: () => URL.revokeObjectURL(url),
-    actions: onDelete ? [{ label: 'Apagar a fotografia', kind: 'danger', onClick: onDelete }] : [] });
+    actions: onDelete ? [...more, { label: 'Apagar a fotografia', kind: 'danger', onClick: onDelete }] : [] });
 }
 
 /** Miniaturas das fotografias de um exame. */

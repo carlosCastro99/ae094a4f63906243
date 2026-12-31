@@ -1,7 +1,7 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '6dd07c87', FILES = {
+const VERSION = 'e1a00812', FILES = {
  "css/app.css": "abbdf77bdf1f81a5171e38048e62e7e9bab46e18805150384165ebd14a634054",
  "css/extra.css": "54c206f6959bcf27bee38c0ae00f9290be7cb22aafe9cf45d47a8343242510c1",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
@@ -15,7 +15,7 @@ const VERSION = '6dd07c87', FILES = {
  "js/app.js": "7044824d438c9d816c997b35690792ba7967f2834db64af11a10ae3bd0117dcf",
  "js/core/auto.js": "aa1df742365c0513cf3e85086f0e44e5db808eea6bd6a365369ac1219beb18d1",
  "js/core/backup.js": "fdca36890e00d3abcf8dade367f6f96db240f5258375ec1b481655816ec5797e",
- "js/core/days.js": "b7c3805767916d173e256aaa8870ac74df55c2201fbd5134e781ff083a45819d",
+ "js/core/days.js": "6f448e4a3cb04c1829ff51aba3042d8778e6bd7291b45b50ec7293ecb818766b",
  "js/core/db.js": "eb39a34aba452139eec602131fdeb5dfc5fed117cd3daf3513d0d4a802b629ba",
  "js/core/dor.js": "d8ad07df0fe8910f8f0a32e6e1da1297847c127741e1d32ce462d58af7d0e6a2",
  "js/core/ementa.js": "147d2c434531f638f55b93e39ca09dfe92f05da22e0b3b6f18617d4a0675eb88",
@@ -36,10 +36,10 @@ const VERSION = '6dd07c87', FILES = {
  "js/core/util.js": "3070241d2bc0a67c1154270c0c4feab318f06efe7b9e5395513bc8df4adc240b",
  "js/core/visitas.js": "28f839538a6a51ca9679495f67106d34e4e5d401c6c805cac16b416fea042d35",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
- "js/extra/altas.js": "4d63e49c99a99d141eb832e5c9654557ce2961f1864422cce5df8d99179ae05d",
+ "js/extra/altas.js": "a11806a7dacca5fda3786a559b4898c3c19a155e445208e81886d7b267c5ed4a",
  "js/extra/common.js": "7ca53fb0cd66473c86d228cee5e7511a853b7e5cea341de5501067f346acaead",
  "js/extra/ementa.js": "a61baa4382f552719a20dc3a16109ee6b1d1c73506cdb419f5f5fb41928261ac",
- "js/extra/exams.js": "ec9b74f405d595db32e34d92b3c77cef581f16a468a951c71777450f1a149b29",
+ "js/extra/exams.js": "616142e9f665ff28ded7d4f0efa365c9e470bdf17b033e553c979fc4842ccf5a",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",
  "js/extra/labs.js": "c58a695de16a82f8cdfc6ba485a613efe641f8b02fc117abae305531a559d99c",
  "js/extra/lib/align.js": "fb8acd24f51e40b68a7d340887d04dafd576a8af28c03b52f7e8d33bcd83adb3",

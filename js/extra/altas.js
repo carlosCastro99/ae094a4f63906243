@@ -14,7 +14,7 @@ const allEvents = () => all('events');
 const rxOf = (alta, events) => events.filter((e) => e.type === 'receita' && e.altaId === alta.id).sort(byWhen);
 
 /**
- * Painel comum: grava enquanto se escreve, com as páginas digitalizadas. o: { heading, fields(cur, touch, redraw), check(cur), scan, extra(cur, leaveTo), wipe, plan, actions(cur, touch) em vez dos botões habituais, sem mudar o estado da marcação }
+ * Painel comum: grava enquanto se escreve, com as páginas digitalizadas. o: { heading, fields(cur, touch, redraw), check(cur), scan ou groups, extra(cur, leaveTo), wipe, plan, actions(cur, touch) em vez dos botões habituais, sem mudar o estado da marcação }
  * Um registo novo só se grava depois de alguma alteração, ou ao concluir.
  */
 export function editor(e, cur, done, o) {
@@ -28,27 +28,31 @@ export function editor(e, cur, done, o) {
     await del('events', cur.id);
     for (const id of cur.photoIds) await del('photos', id);
   };
-  const pages = h('div', { class: 'stack-s' });
+  // Sem groups há um só grupo de páginas. Com eles, cada um tem title, scan, move (o nome da ação que traz para lá uma página) e other (as páginas de otherIds).
+  const pages = h('div', { class: 'stack' }), groups = o.groups || [{ scan: o.scan }];
+  let into = groups[0];
+  const inGroup = (g) => cur.photoIds.filter((id) => !o.groups || !!cur.otherIds?.includes(id) === !!g.other);
+  const setOther = (id, on) => { const l = (cur.otherIds || []).filter((x) => x !== id); if (o.groups) cur.otherIds = on ? [...l, id] : l; };
   const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onChange: async () => {
-    const list = [...file.files]; file.value = '';
+    const list = [...file.files], g = into; file.value = '';
     for (const [i, f] of list.entries()) {
       try {
         const page = await scanSheet(f, list.length > 1 ? `Página ${i + 1} de ${list.length}` : 'Digitalizar');
         if (!page) continue;
         const p = await put('photos', { id: uuid(), date: cur.date, time: nowTime(), kind: cur.type === 'exame' ? 'relatorio' : 'documento', ...page, backedUp: false, eyes: null });
-        cur.photoIds.push(p.id); touch(); await auto.flush();
+        cur.photoIds.push(p.id); setOther(p.id, g.other); touch(); await auto.flush();
       } catch (err) { console.error(err); toast(`A página não foi guardada: ${err.message}`, 'danger'); }
       drawPages();
     }
   } });
-  const drawPages = () => pages.replaceChildren(...[file, cur.photoIds.length > 0 && thumbs(cur.photoIds, urls, (id) => viewPhoto(id, async () => {
+  const drawPages = () => pages.replaceChildren(file, ...groups.map((g) => { const ids = inGroup(g); return h('div', { class: 'stack-s' }, g.title && h('div', { class: 'label' }, g.title), ids.length > 0 && thumbs(ids, urls, (id) => viewPhoto(id, async () => {
     if (!await confirmSheet({ title: 'Apagar esta página?', text: 'O resto do registo fica guardado.', ok: 'Apagar', danger: true })) return false;
-    cur.photoIds = cur.photoIds.filter((x) => x !== id); touch(); await auto.flush(); await del('photos', id); drawPages();
-  })),
-  btn(cur.photoIds.length ? 'Digitalizar mais páginas' : o.scan, () => {
+    cur.photoIds = cur.photoIds.filter((x) => x !== id); setOther(id, false); touch(); await auto.flush(); await del('photos', id); drawPages();
+  }, groups.filter((x) => x !== g).map((x) => ({ label: x.move, onClick: async () => { setOther(id, x.other); touch(); await auto.flush(); drawPages(); } })))),
+  btn(ids.length ? 'Digitalizar mais páginas' : g.scan, () => {
     if (!isDate(cur.date)) { toast('Escolhe primeiro o dia.', 'warn'); return; }
-    file.click();
-  }, 'block')].filter(Boolean));
+    into = g; file.click();
+  }, 'block', g.title ? { 'aria-label': `${g.title}: ${ids.length ? 'digitalizar mais páginas' : 'digitalizar'}` } : {})); }));
   drawPages();
   const leaveTo = (fn) => { next = fn; s.close(); };
   const extra = h('div', { class: 'stack-s' });
@@ -85,10 +89,13 @@ export const day = (cur, key, touch, need) => h('input', { type: 'date', value: 
 export const hour = (cur, key, touch) => h('input', { type: 'time', value: cur[key] || '', onInput: (e) => { cur[key] = e.target.value; touch(); } });
 export const base = (type, preset, e) => ({ id: uuid(), date: '', time: '', type, title: '', note: '', ...preset, ...e, photoIds: [...(e?.photoIds || [])] });
 
+const DOCS = [
+  { title: 'Documento de alta', scan: 'Digitalizar o documento de alta', move: 'Passar para documento de alta' },
+  { title: 'Outros documentos', scan: 'Digitalizar outros documentos', move: 'Passar para outros documentos', other: true }];
 export function editAlta(e, done, { preset } = {}) {
   const cur = base('alta', { date: today(), time: nowTime(), temp: true, back: '', backTime: '', ...preset }, e);
   editor(e, cur, done, {
-    heading: e ? 'Alterar alta' : 'Registar alta', scan: 'Digitalizar os documentos',
+    heading: e ? 'Alterar alta' : 'Registar alta', groups: DOCS,
     lose: 'São apagados a alta, o regresso, os documentos digitalizados e as receitas desta alta.',
     fields: (c, touch) => {
       const kind = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tipo de alta' });
@@ -208,7 +215,7 @@ export function render(root, [param] = []) {
       h('p', { class: 'muted' }, a.date + (a.time || '') > today() + nowTime() ? 'Marcada: ' : '', when(a.date, a.time)),
       back ? h('p', { class: 'muted' }, `Voltei: ${when(back.date, back.time)}`) : a.temp && h('p', null, backText(a)),
       a.note && h('p', { class: 'x-pre' }, a.note),
-      a.photoIds?.length > 0 && thumbs(a.photoIds, urls, (id) => viewPhoto(id)),
+      DOCS.map((g) => { const ids = (a.photoIds || []).filter((id) => !!a.otherIds?.includes(id) === !!g.other); return ids.length > 0 && h('div', { class: 'stack-s' }, h('div', { class: 'label' }, g.title), thumbs(ids, urls, (id) => viewPhoto(id))); }),
       rx.length > 0 && h('div', { class: 'x-rx' }, rx.map((r) => row(rxName(r), rxSub(r), () => editReceita(r, draw)))),
       btn('Juntar receita para casa', () => editReceita(null, draw, { alta: a }), 'block'),
       a === leave && btn(returnLabel(a), () => returnSheet(a, draw), 'block'),
