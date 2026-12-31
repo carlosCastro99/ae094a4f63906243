@@ -1,4 +1,4 @@
-import { getSettings, rawSettings } from './core/settings.js';
+import { getSettings, rawSettings, moveStart } from './core/settings.js';
 import { install, logError } from './core/errlog.js';
 import { h, errorText, today, isDate, debounce } from './core/util.js';
 import { icons } from './core/icons.js';
@@ -57,6 +57,10 @@ const drawDue = async () => {
 const due = () => drawDue().catch(e => console.warn(e));
 window.addEventListener('db:change', e => { if (e.detail.store === 'events') due(); });
 document.addEventListener('visibilitychange', due);
+
+// Data de início do tratamento de uma versão anterior, ou de um backup dela: passa a evento.
+const start = () => moveStart().catch(e => console.warn(e));
+window.addEventListener('db:change', e => { if (e.detail.store === 'settings' && !e.detail.id) start(); });
 
 let extra = null, cleanup = null, seq = 0, shownDay = null;
 async function route() {
@@ -137,6 +141,7 @@ window.addEventListener('offline:state', drawUpdate);
       h('button', { type: 'button', class: 'btn btn-primary', onClick: () => location.reload() }, 'Tentar outra vez')));
     return;
   }
+  await start();
   try { extra = (await import('./extra/index.js')).views; } catch (e) { console.warn('módulos extra indisponíveis', e); }
   await route();
   if ((await rawSettings())?.admissionDate) navigator.storage?.persist?.().catch(() => {});

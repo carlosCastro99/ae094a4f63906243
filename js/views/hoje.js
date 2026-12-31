@@ -1,5 +1,5 @@
 import { get, put, update, del, byDate, all, uuid } from '../core/db.js';
-import { getSettings } from '../core/settings.js';
+import { getSettings, START } from '../core/settings.js';
 import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, errorText, releaseUrls } from '../core/util.js';
 import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
 import { autosaver } from '../extra/common.js';
@@ -125,15 +125,23 @@ export async function render(root, [param] = []) {
   drawMood();
 
   // ---- cabeçalho
-  const t = await dayTitles(date, settings);
+  const dayTitle = h('div', { class: 'day-title' }), trailBox = h('div', { style: { display: 'contents' } });
+  const drawTitle = async () => {
+    const t = await dayTitles(date, settings);
+    dayTitle.replaceChildren(h('strong', null, t.main), ...(t.sub ? [h('span', null, t.sub)] : []));
+    trailBox.replaceChildren(trail(date, settings));
+  };
+  await drawTitle();
+  // Adiar o início do tratamento em "A fazer" muda a contagem no cabeçalho.
+  const onStart = e => { if (e.detail.store === 'events' && e.detail.id === START) getSettings().then(s => { settings.treatmentDate = s.treatmentDate; return gone || drawTitle(); }).catch(x => console.warn(x)); };
+  window.addEventListener('db:change', onStart);
   const head = [h('header', { class: 'hero' },
     h('div', { class: 'hero-brand' }, h('img', { src: './icons/logo.svg', alt: '', width: 32, height: 32 }), h('b', null, 'MyHealthAdventure')),
     h('div', { class: 'day-head' },
       h('button', { type: 'button', 'aria-label': 'Dia anterior', html: icons.left, onClick: () => go(addDays(date, -1)) }),
       h('div', { class: 'date' }, (isToday ? 'Hoje, ' : '') + fmtDate(date)),
       h('button', { type: 'button', 'aria-label': 'Dia seguinte', html: icons.right, disabled: isToday, onClick: () => go(addDays(date, 1)) })),
-    h('div', { class: 'day-title' }, h('strong', null, t.main), t.sub ? h('span', null, t.sub) : null),
-    trail(date, settings), moodBox)
+    dayTitle, trailBox, moodBox)
   ];
 
   // ---- foto e backup
@@ -538,6 +546,7 @@ export async function render(root, [param] = []) {
   return () => {
     gone = true;
     window.removeEventListener('auto:state', onAuto);
+    window.removeEventListener('db:change', onStart);
     window.removeEventListener('visitas:state', drawGuests);
     document.removeEventListener('visibilitychange', onHide);
     stopRec && stopRec();

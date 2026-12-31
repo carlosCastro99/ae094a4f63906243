@@ -17,18 +17,17 @@ export function inicio(root, done, prev = {}) {
     h('button', { type: 'button', class: 'btn btn-block', id: 'go-anyway', onClick: form }, 'Continuar no Safari mesmo assim')));
 
   function form() {
-    const adm = h('input', { type: 'date', id: 'adm', value: prev.admissionDate || '' }), tr = h('input', { type: 'date', id: 'tr', value: prev.treatmentDate || '' });
+    const adm = h('input', { type: 'date', id: 'adm', value: prev.admissionDate || '' });
     box = readinessBox();
     root.replaceChildren(h('div', { class: 'stack' },
       h('header', { class: 'welcome' }, h('img', { src: './icons/logo.svg', alt: '', width: 96, height: 96 }), h('h1', null, 'MyHealthAdventure'),
         h('p', null, 'Um registo só teu, guardado neste telemóvel.')),
-      h('h2', null, 'Escreve as datas para começar'),
+      h('h2', null, 'Escreve a data para começar'),
       h('div', { class: 'card stack' },
-        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm),
-        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de tratamento'), tr, h('span', { class: 'hint' }, 'Opcional. Podes preencher ou mudar mais tarde.'))),
+        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm, h('span', { class: 'hint' }, 'O início do tratamento regista-se depois, no separador Tempo.'))),
       h('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'start', onClick: async () => {
         if (!isDate(adm.value)) { toast('Escolhe o primeiro dia de internamento.', 'warn'); adm.focus(); return; }
-        try { await saveSettings({ admissionDate: adm.value, treatmentDate: isDate(tr.value) ? tr.value : null }); } catch (e) { toast(errorText(e), 'danger'); return; }
+        try { await saveSettings({ admissionDate: adm.value }); } catch (e) { toast(errorText(e), 'danger'); return; }
         try { await navigator.storage?.persist?.(); } catch { /* informado em Definições */ }
         box.stop(); done();
       } }, 'Começar'),

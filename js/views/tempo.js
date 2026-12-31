@@ -1,5 +1,5 @@
-import { all, put, del, uuid, mainPhotosByDate } from '../core/db.js';
-import { getSettings } from '../core/settings.js';
+import { all, get, put, del, uuid, mainPhotosByDate } from '../core/db.js';
+import { getSettings, START } from '../core/settings.js';
 import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, confirmSheet, plural, releaseUrls } from '../core/util.js';
 import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave, stamp } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
@@ -8,14 +8,16 @@ import { editorOf } from '../extra/altas.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 import { painText } from '../core/dor.js';
 
-export const EVENT_TYPES = [['tratamento', 'Tratamento'], ['exame', 'Exame'], ['transfusao', 'Transfusão'], ['internamento', 'Internamento'], ['alta', 'Alta'], ['outro', 'Outro']];
+export const EVENT_TYPES = [['inicio', 'Início do tratamento'], ['tratamento', 'Tratamento'], ['exame', 'Exame'], ['transfusao', 'Transfusão'], ['internamento', 'Internamento'], ['alta', 'Alta'], ['outro', 'Outro']];
 
 export async function render(root) {
   let urls = [], gone = false;
-  const s = await getSettings(), list = h('ul', { class: 'tl' });
+  let s = await getSettings();
+  const list = h('ul', { class: 'tl' });
   async function draw() {
-    const [days, measures, photos, events, labs] = await Promise.all(['days', 'measures', 'photos', 'events', 'labs'].map(x => all(x)));
+    const [cfg, days, measures, photos, events, labs] = await Promise.all([getSettings(), ...['days', 'measures', 'photos', 'events', 'labs'].map(x => all(x))]);
     if (gone) return;
+    s = cfg;
     releaseUrls(urls); urls = [];
     const group = a => { const m = new Map(); for (const x of a) { if (!m.has(x.date)) m.set(x.date, []); m.get(x.date).push(x); } return m; };
     const byId = new Map(days.map(d => [d.id, d])), mains = mainPhotosByDate(photos), mm = group(measures), ee = group(events), ll = group(labs);
@@ -34,9 +36,8 @@ export async function render(root) {
         h('p', { class: 'small', style: { marginTop: '4px' } }, sum || h('span', { class: 'muted' }, future ? 'Previsto' : 'Sem registos')))];
       const marks = [];
       if (d === s.admissionDate) marks.push('Início do internamento');
-      if (d === s.treatmentDate) marks.push('Início do tratamento');
       if (d === back) marks.push('Regresso previsto ao hospital' + (leave.backTime ? `, ${leave.backTime}` : ''));
-      return h('li', { class: marks.length ? 'key' : '', dataset: { date: d } }, h('div', { class: 'card' },
+      return h('li', { class: marks.length || d === s.treatmentDate ? 'key' : '', dataset: { date: d } }, h('div', { class: 'card' },
         future ? h('div', { class: 'tl-top' }, body) : h('a', { class: 'tl-top', href: '#hoje/' + d }, body),
         marks.map(m => h('div', { class: 'tl-ev' }, h('b', null, m))),
         (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('button', { type: 'button', class: 'tl-ev', onClick: () => editorOf(e) ? editorOf(e)(e, draw) : e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
@@ -56,7 +57,11 @@ export async function render(root) {
         h('label', { class: 'field' }, h('span', null, 'Nota'), note), e?.photoIds?.length ? thumbs(e.photoIds, urls, id => viewPhoto(id)) : null),
       actions: [{ label: 'Guardar', kind: 'primary', onClick: async () => {
         if (!isDate(date.value)) { toast('Escolhe o dia.', 'warn'); return false; }
-        await put('events', stamp({ ...(e || { id: uuid() }), date: date.value, time: time.value, type: type.value, title: title.value.trim(), note: note.value.trim() }, e));
+        const first = type.value === 'inicio', was = first && e?.id !== START && await get('events', START);
+        if (was) { toast(`O início do tratamento já está registado a ${fmtDate(was.date)}. Toca nesse evento para o mudar.`, 'warn'); return false; }
+        const id = first ? START : e && e.id !== START ? e.id : uuid();
+        await put('events', stamp({ ...e, id, date: date.value, time: time.value, type: type.value, title: title.value.trim(), note: note.value.trim() }, e));
+        if (e && e.id !== id) await del('events', e.id); // só o início do tratamento tem um id próprio
         await draw();
       } }, e && { label: 'Apagar', kind: 'danger', onClick: async () => {
         if (!await confirmSheet({ title: 'Apagar este evento?', text: `${eventName(e)}, ${fmtDate(e.date)}.${e.photoIds?.length ? ' Os documentos juntos também são apagados.' : ''}`, ok: 'Apagar', danger: true })) return false;

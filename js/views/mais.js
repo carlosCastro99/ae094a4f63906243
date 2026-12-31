@@ -43,7 +43,7 @@ const SET_TABS = [['geral', 'Geral'], ['backup', 'Backup'], ['ia', 'IA'], ['app'
 /** param: separador a abrir (#definicoes/ia). Sem ele, abre em App se houver uma versão nova à espera. */
 export async function definicoes(root, [param] = []) {
   const s = await getSettings();
-  const adm = h('input', { type: 'date', value: s.admissionDate || '', id: 'set-adm' }), tr = h('input', { type: 'date', value: s.treatmentDate || '', id: 'set-tr' });
+  const adm = h('input', { type: 'date', value: s.admissionDate || '', id: 'set-adm' });
   const fever = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(s.feverLimit), id: 'set-fever', autocomplete: 'off' });
   const phone = h('input', { type: 'tel', value: s.hospitalPhone || '', id: 'set-phone', autocomplete: 'off', placeholder: 'Opcional' });
   const every = h('select', { id: 'set-every', value: String(s.autoMinutes) }, EVERY.map(n => h('option', { value: n }, `De ${n} em ${n} minutos`)));
@@ -52,7 +52,6 @@ export async function definicoes(root, [param] = []) {
     if (!isDate(adm.value)) { adm.value = s.admissionDate || ''; toast('A data de internamento é precisa para contar os dias.', 'warn'); return; }
     s.admissionDate = adm.value; await save({ admissionDate: adm.value });
   });
-  tr.addEventListener('change', () => save({ treatmentDate: isDate(tr.value) ? tr.value : null }));
   every.addEventListener('change', () => save({ autoMinutes: Number(every.value) }));
   fever.addEventListener('change', async () => {
     const v = parseNum(fever.value);
@@ -84,8 +83,9 @@ export async function definicoes(root, [param] = []) {
   const panel = (k, ...cards) => h('div', { class: 'stack', id: 'set-panel-' + k }, cards);
   const panels = {
     geral: panel('geral',
-      h('section', { class: 'card stack' }, h('h2', null, 'Datas'),
-        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm), h('label', { class: 'field' }, h('span', null, 'Primeiro dia de tratamento'), tr, h('span', { class: 'hint' }, 'Opcional. Se a data mudar, muda-a aqui.'))),
+      h('section', { class: 'card stack' }, h('h2', null, 'Internamento'),
+        h('label', { class: 'field' }, h('span', null, 'Primeiro dia de internamento'), adm),
+        h('p', { class: 'small muted' }, 'O início do tratamento é um evento: regista-se e muda-se no separador Tempo.')),
       h('section', { class: 'card stack' }, h('h2', null, 'Aviso de febre'),
         h('label', { class: 'field' }, h('span', null, 'Avisar a partir de (°C)'), fever), h('label', { class: 'field' }, h('span', null, 'Telefone do hospital'), phone, h('span', { class: 'hint' }, 'Aparece como botão de chamada no aviso.'))),
       h('section', { class: 'card stack-s' }, h('h2', null, 'Lembretes'),
