@@ -3,6 +3,8 @@ import { parseNum, confirmSheet, nowTime, releaseUrls } from '../core/util.js';
 import { painsOf } from '../core/dor.js';
 import { h, sheet, toast, fmtDate, today, addDays, btn, field, chip, autosaver, onChange, LAB_FIELDS, SYMPTOMS, settings, pref, setPref } from './common.js';
 import { lineChart, fmtNum } from './lib/chart.js';
+import { isPlan } from '../core/days.js';
+import { editPlan } from './altas.js';
 import { BLOOD, allExams, examCard, examName, editExam, saveReport, viewPhoto } from './exams.js';
 
 const REFS = 'labRefs';
@@ -36,7 +38,7 @@ export function render(root, [param] = []) {
   const examList = (exams) => h('div', { class: 'stack' },
     btn('Adicionar exame', () => editExam(null, draw), 'primary btn-block'),
     !exams.length && h('p', { class: 'card empty' }, 'Ainda não há exames registados.'),
-    exams.map((e) => examCard(e, urls, draw, openLab(draw))));
+    exams.map((e) => examCard(e, urls, draw, openLab(draw), e.out ? editPlan : undefined)));
 
   const values = (labs) => h('div', { class: 'stack' },
     btn('Adicionar análises', () => editLab(null, draw), 'primary btn-block'),
@@ -225,7 +227,7 @@ export function dayCard(date) {
     const my = ++seq;
     const [labs, exams] = await Promise.all([all('labs'), allExams()]);
     const old = urls; urls = [];
-    const rows = await Promise.all([...exams.filter((e) => e.date === date).reverse().map((e) => row(examName(e), e.time, e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
+    const rows = await Promise.all([...exams.filter((e) => e.date === date && !isPlan(e)).reverse().map((e) => row(examName(e), e.time, e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
       ...labs.filter((l) => l.date === date).map((l) => row('Análises ao sangue', '', labValues(l).map((v) => `${v.name} ${showValue(v.value)}`).join(', ') || l.note || 'Sem valores escritos', l.photoId, () => editLab(l, draw)))]);
     releaseUrls(old);
     if (my === seq) box.replaceChildren(...rows);
