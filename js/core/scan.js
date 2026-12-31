@@ -3,8 +3,124 @@
 export const WHOLE = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const lum = (d, i) => (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
 
-/** Os cantos da folha: a maior mancha clara, se tiver mesmo a forma de uma folha. Senão, null. */
-export function findPage({ data, width: W, height: H }) {
+/**
+ * Os cantos da folha, ou null. Primeiro pela mancha clara, que chega numa mesa escura; se não der, pelas linhas das bordas,
+ * que servem para uma folha branca numa mesa branca. Uma mancha do tamanho da fotografia não é uma folha encontrada.
+ */
+export function findPage(img) {
+  const E = edges(img), px = (c) => c.map(([x, y]) => [x * (img.width - 1), y * (img.height - 1)]);
+  const spot = brightPage(img);
+  if (spot && polygon(spot) < 0.93) { const s = sides(E, px(spot)); if (s.every((v) => v > 0.4)) return spot; }
+  const c = linePage(E);
+  return c && c.map(([x, y]) => [Math.min(1, Math.max(0, x / (img.width - 1))), Math.min(1, Math.max(0, y / (img.height - 1)))]);
+}
+
+/** Bordas: força (0 a 1, já descontado o ruído) e direção em cada ponto. Uma borda fraca mas contínua vale quase tanto como uma forte. */
+function edges({ data, width: W, height: H }) {
+  const n = W * H; let g = new Float32Array(n);
+  for (let i = 0; i < n; i++) g[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) / 256;
+  for (let k = 0; k < 2; k++) { // desfocar: 1 2 1 nas duas direções
+    const a = new Float32Array(g), b = new Float32Array(g);
+    for (let y = 0; y < H; y++) for (let x = 1; x < W - 1; x++) a[y * W + x] = (g[y * W + x - 1] + 2 * g[y * W + x] + g[y * W + x + 1]) / 4;
+    b.set(a);
+    for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) b[y * W + x] = (a[(y - 1) * W + x] + 2 * a[y * W + x] + a[(y + 1) * W + x]) / 4;
+    g = b;
+  }
+  const m = new Float32Array(n), vx = new Float32Array(n), vy = new Float32Array(n), hist = new Uint32Array(2000);
+  let cnt = 0;
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x, gx = (g[i + 1] - g[i - 1]) * 2 + g[i - W + 1] - g[i - W - 1] + g[i + W + 1] - g[i + W - 1], gy = (g[i + W] - g[i - W]) * 2 + g[i + W - 1] - g[i - W - 1] + g[i + W + 1] - g[i - W + 1];
+    const v = Math.hypot(gx, gy) / 8; m[i] = v;
+    if (v) { vx[i] = gx / v / 8; vy[i] = gy / v / 8; }
+    hist[Math.min(1999, (v * 50) | 0)]++; cnt++;
+  }
+  let med = 0; for (let s = 0; med < 1999 && (s += hist[med]) < cnt / 2; med++);
+  const low = Math.max(0.25, (med / 50) * 2), e = new Float32Array(n);
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { // só o cume de cada borda
+    const i = y * W + x, d = Math.abs(vx[i]) > Math.abs(vy[i]) ? 1 : W;
+    if (m[i] > low && m[i] >= m[i - d] && m[i] >= m[i + d]) e[i] = Math.min(1, 0.6 + 0.4 * (m[i] - low) / (3 * low));
+  }
+  return { e, vx, vy, W, H };
+}
+/** Que parte do segmento tem uma borda por baixo, com a mesma direção. */
+const FLAT = [1, 1, 1], SHARP = [1, 0.8, 0.4]; // quanto vale uma borda a 0, 1 ou 2 pontos da linha
+function support({ e, vx, vy, W, H }, [x0, y0], [x1, y1], near = FLAT) {
+  const len = Math.hypot(x1 - x0, y1 - y0), N = Math.max(12, Math.min(90, Math.round(len / 3))), nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+  let s = 0;
+  for (let k = 0; k < N; k++) {
+    const t = (k + 0.5) / N, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    let b = 0;
+    for (let o = -2; o <= 2; o++) {
+      const X = Math.round(x + nx * o), Y = Math.round(y + ny * o);
+      if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+      const i = Y * W + X;
+      const v = e[i] * near[Math.abs(o)];
+      if (v > b && Math.abs(vx[i] * nx + vy[i] * ny) > 0.85) b = v;
+    }
+    s += b;
+  }
+  return s / N;
+}
+const sides = (E, c) => c.map((p, i) => support(E, p, c[(i + 1) % 4]));
+
+/** Quatro linhas compridas que fecham uma folha: transformada de Hough, e depois a melhor combinação. */
+function linePage(E) {
+  const { e, vx, vy, W, H } = E, R = Math.ceil(Math.hypot(W, H)), STEP = 1.5, LIM = 24, A = (2 * LIM) / STEP + 1;
+  // Linha: cos·x + sin·y = r. base 0: bordas laterais; base 90: em cima e em baixo.
+  const lines = (base) => {
+    const acc = new Float32Array(A * (2 * R + 1)), trig = Array.from({ length: A }, (_, k) => { const a = ((base - LIM + k * STEP) * Math.PI) / 180; return [Math.cos(a), Math.sin(a)]; });
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const i = y * W + x;
+      if (!e[i]) continue;
+      for (let k = 0; k < A; k++) { const [c, s] = trig[k]; if (Math.abs(vx[i] * c + vy[i] * s) > 0.95) acc[k * (2 * R + 1) + Math.round(c * x + s * y) + R] += e[i]; }
+    }
+    const out = [], span = base ? W : H;
+    while (out.length < 14) {
+      let best = 0, at = -1;
+      for (let i = 0; i < acc.length; i++) if (acc[i] > best) { best = acc[i]; at = i; }
+      if (best < span * 0.12) break;
+      const k = (at / (2 * R + 1)) | 0, r = at % (2 * R + 1);
+      out.push([...trig[k], r - R]);
+      for (let a = Math.max(0, k - 3); a <= Math.min(A - 1, k + 3); a++) for (let b = Math.max(0, r - 5); b <= Math.min(2 * R, r + 5); b++) acc[a * (2 * R + 1) + b] = 0;
+    }
+    return out;
+  };
+  const cross = ([a, b, r], [c, d, s]) => { const z = a * d - b * c; return [(r * d - b * s) / z, (a * s - r * c) / z]; };
+  // Acertar cada borda, porque a transformada só vê passos de grau e meio.
+  const fit = (c) => {
+    const l = c.map((p, i) => {
+      const q = c[(i + 1) % 4], len = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len;
+      let top = -1, out = null;
+      for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) {
+        const P = [p[0] + nx * a, p[1] + ny * a], Q = [q[0] + nx * b, q[1] + ny * b], s = support(E, P, Q, SHARP) - (Math.abs(a) + Math.abs(b)) * 1e-4;
+        if (s > top) { top = s; out = [P, Q]; }
+      }
+      const [[a, b], [u, v]] = out, k = Math.hypot(u - a, v - b);
+      return [(b - v) / k, (u - a) / k, (a * (b - v) + b * (u - a)) / k];
+    }), r = l.map((x, i) => cross(l[(i + 3) % 4], x));
+    return r.every(inside) && convex(r) ? r : c;
+  };
+  const V = lines(0), L = lines(90), inside = ([x, y]) => x > -W * 0.02 && y > -H * 0.02 && x < W * 1.02 && y < H * 1.02;
+  let best = null;
+  for (let i = 0; i < V.length; i++) for (let j = 0; j < V.length; j++) for (let k = 0; k < L.length; k++) for (let l = 0; l < L.length; l++) {
+    if (i === j || k === l) continue;
+    const c = [cross(V[i], L[k]), cross(V[j], L[k]), cross(V[j], L[l]), cross(V[i], L[l])]; // esquerda i, direita j, cima k, baixo l
+    if (c[0][0] >= c[1][0] || c[0][1] >= c[3][1] || !c.every(inside) || !convex(c)) continue;
+    const area = polygon(c) / (W * H);
+    if (area < 0.18) continue;
+    const s = sides(E, c), low = Math.min(...s), sum = s[0] + s[1] + s[2] + s[3];
+    if (low < 0.5 || sum < 2.4) continue;
+    const score = sum / 4 + low * 0.5 + area * 0.9; // entre duas possíveis, a de fora: uma tabela impressa também fecha um retângulo
+    if (!best || score > best.score) best = { score, c };
+  }
+  if (!best) return null;
+  // Um pouco para dentro: a borda mais forte é muitas vezes a da sombra, e não a do papel.
+  const c = fit(best.c), mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
+  return c.map(([x, y]) => [mx + (x - mx) * 0.988, my + (y - my) * 0.988]);
+}
+
+/** A maior mancha clara, se tiver mesmo a forma de uma folha. */
+function brightPage({ data, width: W, height: H }) {
   const n = W * H, g = new Uint8Array(n), hist = new Uint32Array(256);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // média 3×3, contra o ruído
     let s = 0, c = 0;
@@ -49,10 +165,19 @@ export function findPage({ data, width: W, height: H }) {
 const polygon = (c) => Math.abs(c.reduce((s, [x, y], i) => { const [a, b] = c[(i + 1) % 4]; return s + x * b - a * y; }, 0)) / 2;
 export const convex = (c) => c.every(([x, y], i) => { const [a, b] = c[(i + 1) % 4], [u, v] = c[(i + 2) % 4]; return (a - x) * (v - b) - (b - y) * (u - a) > 0; });
 
-/** Endireita o que está entre os cantos. max: lado maior do resultado, em pixels. */
-export function straighten({ data, width: W, height: H }, corners, max = 2200) {
+const A4 = Math.SQRT2;
+const size = (W, H, corners) => {
   const c = corners.map(([x, y]) => [x * (W - 1), y * (H - 1)]), len = (a, b) => Math.hypot(c[a][0] - c[b][0], c[a][1] - c[b][1]);
-  let w = Math.max(len(0, 1), len(3, 2)), h = Math.max(len(0, 3), len(1, 2));
+  return [Math.max(len(0, 1), len(3, 2)), Math.max(len(0, 3), len(1, 2))];
+};
+/** O recorte tem proporções próximas de uma página A4, ao alto ou ao baixo? Um talão, por exemplo, não tem. */
+export const looksA4 = (W, H, corners) => { const [w, h] = size(W, H, corners), r = Math.max(w, h) / Math.min(w, h); return r > 1.15 && r < 1.75; };
+
+/** Endireita o que está entre os cantos. page: acerta o resultado para o formato A4. max: lado maior do resultado, em pixels. */
+export function straighten({ data, width: W, height: H }, corners, page = false, max = 2200) {
+  const c = corners.map(([x, y]) => [x * (W - 1), y * (H - 1)]);
+  let [w, h] = size(W, H, corners);
+  if (page) { if (h >= w) { w = Math.max(w, h / A4); h = w * A4; } else { h = Math.max(h, w / A4); w = h * A4; } }
   const k = Math.min(1, max / Math.max(w, h));
   w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
   // Do quadrado unitário para o quadrilátero (Heckbert).
