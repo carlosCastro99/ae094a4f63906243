@@ -24,7 +24,7 @@ export const dayNotes = d => [
 //  alta: temp (volta ao hospital), back e backTime (regresso previsto), photoIds. O regresso é um event 'internamento'.
 //  receita: o que fazer em casa, com altaId; date e to são o período. Sem to, vale até ao regresso.
 //  consulta, ou exame com out: marcados fora do internamento, com place e prep.
-const TYPES = { tratamento: 'Tratamento', exame: 'Exame', transfusao: 'Transfusão', internamento: 'Internamento', alta: 'Alta', receita: 'Receita', consulta: 'Consulta', outro: 'Outro' };
+const TYPES = { inicio: 'Início do tratamento', tratamento: 'Tratamento', exame: 'Exame', transfusao: 'Transfusão', internamento: 'Internamento', alta: 'Alta', receita: 'Receita', consulta: 'Consulta', outro: 'Outro' };
 export const eventType = e => e.type === 'alta' && e.temp ? 'Alta temporária' : TYPES[e.type] || 'Outro';
 export const eventName = e => e.title || eventType(e);
 export const isPlan = e => e.type === 'consulta' || (e.type === 'exame' && !!e.out);
@@ -45,9 +45,10 @@ export function inForce(r, date, events) {
   const a = events.find(e => e.id === r.altaId), b = a && returnOf(a, events);
   return !b || date <= b.date;
 }
+// ---- inicio: o primeiro dia de tratamento, de onde se contam os dias. É um só, com o id START (core/settings.js).
 // ---- marcações: o que se escreve antes de acontecer. marked: foi marcado para o futuro; done: já aconteceu;
 //  wait: aconteceu e faltam os resultados; moved: o dia em que estava antes de ser adiado.
-const PLANS = ['exame', 'consulta', 'transfusao', 'tratamento', 'outro'];
+const PLANS = ['exame', 'consulta', 'transfusao', 'inicio', 'tratamento', 'outro'];
 // Sem marked, é de uma versão anterior: conta como marcação se foi escrito antes do dia.
 const isMarked = e => e.marked ?? ((e.type === 'exame' || e.type === 'consulta') && !!e.updatedAt && localDate(new Date(e.updatedAt)) < e.date);
 /** Marcado e ainda por confirmar. */

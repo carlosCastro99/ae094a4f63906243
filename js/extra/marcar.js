@@ -30,6 +30,7 @@ function resultsSheet(e, done) {
 }
 
 async function happened(e, done) {
+  if (e.type === 'inicio') { await update('events', e.id, (x) => x && { ...x, marked: true, done: true, wait: false }); toast('Registado', 'ok'); done?.(); return; } // não tem resultados
   const r = await update('events', e.id, (x) => x && { ...x, marked: true, done: true, wait: true });
   if (r) resultsSheet(r, done); else done?.();
 }

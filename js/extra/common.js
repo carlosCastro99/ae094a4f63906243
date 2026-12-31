@@ -1,5 +1,6 @@
 // Peças partilhadas pelos ecrãs de js/extra.
 import { get, update, all } from '../core/db.js';
+import { getSettings } from '../core/settings.js';
 import { h, sheet, toast, fmtDate, addDays, today, diffDays, dayNumber, treatmentDay, debounce, errorText, isDate } from '../core/util.js';
 
 export const LAB_FIELDS = [
@@ -31,7 +32,7 @@ export const SYMPTOMS = [
 const DEFAULTS = { admissionDate: null, treatmentDate: null, feverLimit: 38 };
 /** As duas datas podem faltar: ficam null e nada é inventado a partir delas. */
 export const settings = async () => {
-  const s = { ...DEFAULTS, ...((await get('settings', 'main')) || {}) };
+  const s = { ...DEFAULTS, ...await getSettings() };
   for (const k of ['admissionDate', 'treatmentDate']) if (!isDate(s[k])) s[k] = null;
   return s;
 };
