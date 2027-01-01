@@ -1,7 +1,7 @@
 import { get, put, update, del, byDate, all, uuid } from '../core/db.js';
-import { getSettings, START } from '../core/settings.js';
+import { getSettings } from '../core/settings.js';
 import { h, plural, today, nowTime, addDays, fmtDate, isDate, parseNum, fmtNum, toast, sheet, confirmSheet, resizeImage, errorText, releaseUrls } from '../core/util.js';
-import { dayTitles, dayNotes, OLD_NOTE } from '../core/days.js';
+import { titles, dayNotes, OLD_NOTE } from '../core/days.js';
 import { autosaver } from '../extra/common.js';
 import { dayCard } from '../extra/labs.js';
 import { dayMenuCard } from '../extra/ementa.js';
@@ -127,13 +127,13 @@ export async function render(root, [param] = []) {
   // ---- cabeçalho
   const dayTitle = h('div', { class: 'day-title' }), trailBox = h('div', { style: { display: 'contents' } });
   const drawTitle = async () => {
-    const t = await dayTitles(date, settings);
-    dayTitle.replaceChildren(h('strong', null, t.main), ...(t.sub ? [h('span', null, t.sub)] : []));
-    trailBox.replaceChildren(trail(date, settings));
+    const events = await all('events'), t = titles(date, settings, events);
+    dayTitle.replaceChildren(h('strong', null, t.main), ...[t.paused, t.sub].filter(Boolean).map(x => h('span', null, x)));
+    trailBox.replaceChildren(trail(date, settings, events));
   };
   await drawTitle();
-  // Adiar o início do tratamento em "A fazer" muda a contagem no cabeçalho.
-  const onStart = e => { if (e.detail.store === 'events' && e.detail.id === START) getSettings().then(s => { settings.treatmentDate = s.treatmentDate; return gone || drawTitle(); }).catch(x => console.warn(x)); };
+  // Uma alta, um regresso ou adiar o início do tratamento mudam a contagem no cabeçalho.
+  const onStart = e => { if (e.detail.store === 'events') getSettings().then(s => { settings.treatmentDate = s.treatmentDate; return gone || drawTitle(); }).catch(x => console.warn(x)); };
   window.addEventListener('db:change', onStart);
   const head = [h('header', { class: 'hero' },
     h('div', { class: 'hero-brand' }, h('img', { src: './icons/logo.svg', alt: '', width: 32, height: 32 }), h('b', null, 'MyHealthAdventure')),

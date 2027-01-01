@@ -33,12 +33,13 @@ export async function render(root) {
       if (ph) { const u = URL.createObjectURL(ph.blob); urls.push(u); img = h('img', { src: u, alt: 'Foto deste dia', loading: 'lazy', decoding: 'async' }); }
       const named = t.n && !future;
       const body = [img, h('div', { class: 'grow' }, h('h3', null, named ? t.main : fmtDate(d)), named ? h('div', { class: 'small muted' }, fmtDate(d)) : null,
+        t.paused && !future ? h('div', { class: 'small tl-out' }, t.paused) : null,
         t.tr && !future ? h('div', { class: 'small', style: { color: 'var(--accent)', fontWeight: 600 } }, `Dia ${t.tr} de tratamento`) : null,
         h('p', { class: 'small', style: { marginTop: '4px' } }, sum || h('span', { class: 'muted' }, future ? 'Previsto' : 'Sem registos')))];
       const marks = [];
       if (d === s.admissionDate) marks.push('Início do internamento');
       if (d === back) marks.push('Regresso previsto ao hospital' + (leave.backTime ? `, ${leave.backTime}` : ''));
-      return h('li', { class: marks.length || d === s.treatmentDate ? 'key' : '', dataset: { date: d } }, h('div', { class: 'card' },
+      return h('li', { class: [(marks.length || d === s.treatmentDate) && 'key', t.away && 'away'].filter(Boolean).join(' '), dataset: { date: d } }, h('div', { class: 'card' },
         future ? h('div', { class: 'tl-top' }, body) : h('a', { class: 'tl-top', href: '#hoje/' + d }, body),
         marks.map(m => h('div', { class: 'tl-ev' }, h('b', null, m))),
         (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('div', { class: 'tl-ev' }, h('button', { type: 'button', class: 'tl-go', onClick: () => editorOf(e) ? editorOf(e)(e, draw) : e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
