@@ -1,5 +1,4 @@
 // Textos "Dia N" coerentes em toda a app.
-import { all } from './db.js';
 import { dayNumber, treatmentDay, diffDays, plural, fmtDate, nowTime, today, addDays, localDate } from './util.js';
 /** Depois de uma alta (e até novo internamento) deixa de se dizer "de internamento". */
 export function dischargedOn(date, events) {
@@ -7,12 +6,34 @@ export function dischargedOn(date, events) {
   const last = ev.pop();
   return !!last && last.type === 'alta' && last.date < date;
 }
+/** As altas temporárias: { from, time, to }. to é o dia em que acabou (regresso ou alta definitiva), ou null se ainda dura. */
+function leaves(events) {
+  const out = [];
+  let open = null;
+  for (const e of moves(events)) {
+    if (e.type === 'alta' && e.temp) { if (!open) out.push(open = { from: e.date, time: e.time || '', to: null }); } else if (open) { open.to = e.date; open = null; }
+  }
+  return out;
+}
+/** Dia passado fora, em alta temporária: desde o dia da saída até à véspera do regresso. Uma alta só marcada ainda não conta. */
+export const awayOn = (date, events) => date <= today() && leaves(events).some(l => l.from <= date && (!l.to || date < l.to) && l.from + l.time <= today() + nowTime());
+/** Dias de internamento até este dia. Os dias inteiros em alta temporária não contam; o da saída e o do regresso contam. */
+export function stayDay(date, admission, events) {
+  const n = dayNumber(date, admission);
+  if (n == null) return null;
+  return n - leaves(events).reduce((sum, l) => {
+    const a = l.from < admission ? admission : addDays(l.from, 1), b = l.to && l.to <= date ? addDays(l.to, -1) : date;
+    return sum + Math.max(0, diffDays(a, b) + 1);
+  }, 0);
+}
+/** n: dias desde a entrada; away: está fora em alta temporária; paused: em que dia parou a contagem, nos dias inteiros fora. */
 export function titles(date, s, events = []) {
-  const n = dayNumber(date, s.admissionDate), tr = treatmentDay(date, s.treatmentDate);
-  const main = !s.admissionDate ? 'Registo do dia' : n == null ? 'Antes do internamento' : dischargedOn(date, events) ? `Dia ${n} desde o internamento` : `Dia ${n} de internamento`;
+  const n = dayNumber(date, s.admissionDate), tr = treatmentDay(date, s.treatmentDate), stay = stayDay(date, s.admissionDate, events);
+  const out = n != null && leaves(events).some(l => l.from < date && (!l.to || date < l.to));
+  const main = !s.admissionDate ? 'Registo do dia' : n == null ? 'Antes do internamento' : out ? 'Alta temporária' : dischargedOn(date, events) ? `Dia ${n} desde o internamento` : `Dia ${stay} de internamento`;
   const to = s.treatmentDate ? diffDays(date, s.treatmentDate) : null;
   const sub = tr != null ? `Dia ${tr} de tratamento` : to != null ? (to === 1 ? 'Tratamento amanhã' : `Tratamento em ${plural(to, 'dia', 'dias')}`) : '';
-  return { main, sub, n, tr };
+  return { main, sub, n, tr, away: awayOn(date, events), paused: out && stay > 0 ? `Internamento parado no dia ${stay}` : '' };
 }
 /** Todas as notas escritas do dia, por hora. days.note é a nota única das versões anteriores: fica onde está, sem hora, em primeiro. */
 export const OLD_NOTE = 'antiga';
@@ -79,4 +100,3 @@ export function notices(events) {
   }
   return out.sort((a, b) => a.at - b.at);
 }
-export const dayTitles = async (date, s) => titles(date, s, await all('events'));
