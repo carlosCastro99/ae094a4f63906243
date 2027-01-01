@@ -144,3 +144,9 @@
 .x-pages::-webkit-scrollbar{display:none}
 .x-page{flex:0 0 100%;min-width:0;max-height:62dvh;overflow:auto;overscroll-behavior:auto contain;scroll-snap-align:start;scroll-snap-stop:always}
 .x-doc-options .stack-s{margin-top:12px}
+
+/* receita na lista: nome, ver e alterar */
+.x-rxrow{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.x-rxrow .meal{flex:1;min-width:0;border-bottom:0}
+.x-act{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--accent)}
+.x-act svg{width:24px;height:24px}
