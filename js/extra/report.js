@@ -1,3 +1,4 @@
+import { doseText, daysText, withHome } from '../core/doses.js';
 import { all } from '../core/db.js';
 import { dayNotes, eventType, eventInfo } from '../core/days.js';
 import { painsOf, painText } from '../core/dor.js';
@@ -89,8 +90,10 @@ export async function collect(from, to, { notes = false } = {}) {
   add('Tomas SOS', S.length ? table([{ label: 'Dia e hora', w: 1.6 }, { label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Efeito (0 a 10)', w: 1.7, align: 'right' }],
     S.map((d) => [`${dm(d.date)} ${d.time}`, d.medName + (d.note ? `\n${d.note}` : ''), d.dose || '–', d.effect == null ? '–' : String(d.effect)])) : NONE,
   S.length && p('Efeito: 0 = não aliviou nada, 10 = aliviou por completo.'));
-  const list = meds.filter((m) => m.active !== false && m.name).sort((a, b) => (a.name + (a.strength || '')).localeCompare(b.name + (b.strength || ''), 'pt'));
-  if (list.length) add('Lista de medicação atual, escrita por mim', table([{ label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Horários', w: 2.5 }], list.map((m) => [[m.name, m.strength].filter(Boolean).join(' '), m.dose || '–', m.sos ? 'SOS' : (m.schedule || []).join(', ') || '–'])));
+  for (const [home, title] of [[true, 'Medicação em casa, escrita por mim'], [false, withHome(meds, events).some((m) => m.home) ? 'Medicação no hospital, escrita por mim' : 'Lista de medicação atual, escrita por mim']]) {
+    const list = withHome(meds, events).filter((m) => m.home === home && m.active !== false && m.name).sort((a, b) => (a.name + (a.strength || '')).localeCompare(b.name + (b.strength || ''), 'pt'));
+    if (list.length) add(title, table([{ label: 'Medicamento', w: 3 }, { label: 'Dose', w: 2 }, { label: 'Horários', w: 2.5 }], list.map((m) => [[m.name, m.strength].filter(Boolean).join(' '), [doseText(m), m.dose].filter(Boolean).join('\n') || '–', m.sos ? (m.gap > 0 ? `SOS, intervalo de ${n1(m.gap)} h` : 'SOS') : [(m.schedule || []).join(', '), daysText(m)].filter(Boolean).join('\n') || '–'])));
+  }
 
   // Análises
   const L = labs.filter((l) => inside(l.date)).sort((a, b) => a.date.localeCompare(b.date));

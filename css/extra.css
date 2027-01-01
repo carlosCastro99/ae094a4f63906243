@@ -152,3 +152,10 @@
 .x-menu-list button+button{border-top:1px solid var(--line)}
 .x-menu-list button:active{background:var(--line)}
 .x-menu-list.danger button{color:var(--danger)}
+.x-amount{display:grid;grid-template-columns:56px 1fr 56px;gap:8px}
+.x-amount .btn{padding:0;font-size:24px}
+.x-amount input{text-align:center;min-width:0}
+.x-total{margin-top:6px;font-weight:650}
+.x-week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.x-week .chip{padding:8px 0;font-size:15px;min-width:0}
+.x-med .note{margin-top:8px}
