@@ -6,7 +6,7 @@ import { lineChart, fmtNum } from './lib/chart.js';
 import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
 import { BLOOD, allExams, examCard, examName, editExam } from './exams.js';
-import { docsField, docsOf, docThumbs } from './docs.js';
+import { docsField, docsOf, docThumbs, eye } from './docs.js';
 
 const REFS = 'labRefs';
 const TABS = [['valores', 'Análises'], ['exames', 'Exames'], ['graficos', 'Gráficos']];
@@ -200,19 +200,19 @@ export const openLab = (done) => async (date) => editLab((await all('labs')).fin
 export function dayCard(date) {
   const box = h('div');
   let urls = [];
-  const row = async (name, time, sub, photoId, onTap) => {
-    const p = photoId && await get('photos', photoId);
+  const row = async (r, name, sub, onTap) => {
+    const p = r.photoIds?.length && await get('photos', r.photoIds[0]);
     const u = p?.blob && URL.createObjectURL(p.blob);
     if (u) urls.push(u);
-    return h('button', { type: 'button', class: 'meal', onClick: onTap }, u && h('img', { src: u, alt: '' }), h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub)), h('span', { class: 'muted small' }, time));
+    return h('div', { class: 'x-item' }, h('button', { type: 'button', class: 'meal', onClick: onTap }, u && h('img', { src: u, alt: '' }), h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub))), eye(r, name));
   };
   let seq = 0;
   const draw = async () => {
     const my = ++seq;
     const [labs, exams] = await Promise.all([all('labs'), allExams()]);
     const old = urls; urls = [];
-    const rows = await Promise.all([...exams.filter((e) => e.date === date && !isPlan(e)).reverse().map((e) => row(examName(e), e.time, isPending(e) || e.wait ? eventInfo(e).join(' · ') : e.note, e.photoIds?.[0], () => editExam(e, draw, { onResults: openLab(draw) }))),
-      ...labs.filter((l) => l.date === date).map((l) => row('Análises ao sangue', '', labValues(l).map((v) => `${v.name} ${showValue(v.value)}`).join(', ') || l.note || 'Sem valores escritos', l.photoId, () => editLab(l, draw)))]);
+    const rows = await Promise.all([...exams.filter((e) => e.date === date && !isPlan(e)).reverse().map((e) => row(e, examName(e), [e.time, ...(isPending(e) || e.wait ? eventInfo(e) : [e.note])].filter(Boolean).join(' · '), () => editExam(e, draw, { onResults: openLab(draw) }))),
+      ...labs.filter((l) => l.date === date).map((l) => row({ ...l, photoIds: labPages(l) }, 'Análises ao sangue', labValues(l).map((v) => `${v.name} ${showValue(v.value)}`).join(', ') || l.note || 'Sem valores escritos', () => editLab(l, draw)))]);
     releaseUrls(old);
     if (my === seq) box.replaceChildren(...rows);
   };

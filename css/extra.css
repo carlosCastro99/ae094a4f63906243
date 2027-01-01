@@ -121,6 +121,7 @@
 #plans{padding:10px 14px 6px}
 #plans h2{font-size:15px;margin:0}
 .x-todo{display:flex;align-items:center;gap:2px;font-size:15px}
+.x-todo .x-act{margin-right:-4px}
 .x-todo+.x-todo{border-top:1px solid var(--line)}
 .x-tick,.x-soon{flex:none;display:grid;place-items:center;width:40px;height:44px;margin-left:-9px;padding:0;border:0;background:none}
 .x-tick i{width:20px;height:20px;border:2px solid var(--accent);border-radius:50%}
@@ -139,9 +140,9 @@
 .x-doc{position:relative}
 .x-count{position:absolute;right:3px;bottom:3px;min-width:22px;padding:0 5px;border-radius:11px;background:var(--accent);color:var(--accent-text);font-size:14px;font-weight:700;line-height:22px;text-align:center}
 
-/* receita na lista: nome, ver e alterar */
-.x-rxrow{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
-.x-rxrow .meal{flex:1;min-width:0;border-bottom:0}
+/* item numa lista: nome, ver e alterar */
+.x-item{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.x-item .meal{flex:1;min-width:0;border-bottom:0}
 .x-act{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--accent)}
 .x-act svg{width:24px;height:24px}
 

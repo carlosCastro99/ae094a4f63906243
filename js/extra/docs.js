@@ -3,6 +3,7 @@
 // Nos registos de versões anteriores não há docs: ver docsOf.
 import { get, put, del, uuid } from '../core/db.js';
 import { resizeImage, confirmSheet, nowTime, isDate, plural, releaseUrls } from '../core/util.js';
+import { icons } from '../core/icons.js';
 import { zoom } from '../core/zoom.js';
 import { scanSheet } from './scan.js';
 import { h, sheet, toast, fmtDate, btn, guard } from './common.js';
@@ -38,6 +39,9 @@ export function viewDocs(r) {
   if (docs.length === 1) return viewDoc(docs[0].ids);
   sheet({ title: 'Documentos', content: docThumbs(docs, urls), onClose: () => releaseUrls(urls) });
 }
+
+/** O olho que abre os documentos de um item numa lista, ou null se não tiver nenhum. */
+export const eye = (r, name) => (r.photoIds?.length ? h('button', { type: 'button', class: 'x-act', 'aria-label': `Ver documento: ${name}`, html: icons.eye, onClick: guard(() => viewDocs(r)) }) : null);
 
 /** Abre um documento em ecrã inteiro. options(id): ações para a página à vista. */
 export async function viewDoc(ids, options) {

@@ -4,7 +4,7 @@ import { h, today, nowTime, addDays, fmtDate, fmtNum, isDate, toast, sheet, conf
 import { titles, dayNotes, eventType, eventName, eventInfo, currentLeave, stamp } from '../core/days.js';
 import { fmtMeasure } from '../core/sanity.js';
 import { editExam } from '../extra/exams.js';
-import { docsOf, docThumbs } from '../extra/docs.js';
+import { docsOf, docThumbs, eye } from '../extra/docs.js';
 import { editorOf } from '../extra/altas.js';
 import { moodLabel, dayMood } from '../core/mood.js';
 import { painText } from '../core/dor.js';
@@ -41,8 +41,8 @@ export async function render(root) {
       return h('li', { class: marks.length || d === s.treatmentDate ? 'key' : '', dataset: { date: d } }, h('div', { class: 'card' },
         future ? h('div', { class: 'tl-top' }, body) : h('a', { class: 'tl-top', href: '#hoje/' + d }, body),
         marks.map(m => h('div', { class: 'tl-ev' }, h('b', null, m))),
-        (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('button', { type: 'button', class: 'tl-ev', onClick: () => editorOf(e) ? editorOf(e)(e, draw) : e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
-          h('span', { class: 'grow' }, h('b', null, eventName(e)), h('span', { class: 'small muted' }, [e.title ? eventType(e) : null, e.time, ...eventInfo(e)].filter(Boolean).join(', ')))))));
+        (ee.get(d) || []).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => h('div', { class: 'tl-ev' }, h('button', { type: 'button', class: 'tl-go', onClick: () => editorOf(e) ? editorOf(e)(e, draw) : e.type === 'exame' ? editExam(e, draw) : eventSheet(e) },
+          h('span', { class: 'grow' }, h('b', null, eventName(e)), h('span', { class: 'small muted' }, [e.title ? eventType(e) : null, e.time, ...eventInfo(e)].filter(Boolean).join(', ')))), eye(e, eventName(e))))));
     }));
   }
   function eventSheet(e) {

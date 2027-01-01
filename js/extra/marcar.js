@@ -6,6 +6,7 @@ import { icons } from '../core/icons.js';
 import { isPending, isDue, planName, byWhen } from '../core/days.js';
 import { h, sheet, toast, today, addDays, btn, field, fmtDate, guard, onChange } from './common.js';
 import { BLOOD, editExam } from './exams.js';
+import { eye } from './docs.js';
 import { openLab } from './labs.js';
 import { editor, editorOf, area, base, day, hour } from './altas.js';
 
@@ -78,7 +79,7 @@ export function plansCard() {
     const one = (e, tap, tick, end) => h('div', { class: 'x-todo' }, tick
       ? h('button', { type: 'button', class: 'x-tick', 'aria-label': `${tick}: ${planName(e)}`, onClick: guard(() => (e.done ? resultsSheet(e, draw) : happened(e, draw))) }, h('i'))
       : h('span', { class: 'x-soon', html: icons.today, 'aria-hidden': 'true' }),
-    h('button', { type: 'button', class: 'x-line', onClick: tap }, h('span', null, h('b', null, planName(e)), e.prep && !e.done && ` · ${e.prep}`), h('span', { class: late(e) ? 'x-late' : '' }, e.done ? 'Juntar resultados' : shortWhen(e))), end);
+    h('button', { type: 'button', class: 'x-line', onClick: tap }, h('span', null, h('b', null, planName(e)), e.prep && !e.done && ` · ${e.prep}`), h('span', { class: late(e) ? 'x-late' : '' }, e.done ? 'Juntar resultados' : shortWhen(e))), eye(e, planName(e)), end);
     el.hidden = !(l.length || wait.length);
     box.replaceChildren(...due.map((e) => one(e, () => open(e), 'Já aconteceu', h('button', { type: 'button', class: 'x-mini', 'aria-label': `Adiar: ${planName(e)}`, onClick: () => postpone(e, draw) }, 'Adiar'))),
       ...wait.map((e) => one(e, () => resultsSheet(e, draw), 'Juntar resultados')),

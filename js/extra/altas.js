@@ -4,7 +4,7 @@ import { confirmSheet, nowTime, releaseUrls, isDate } from '../core/util.js';
 import { icons } from '../core/icons.js';
 import { eventName, eventInfo, backText, isPlan, byWhen, returnOf, currentLeave, inForce, stamp, isPending, planName } from '../core/days.js';
 import { h, sheet, toast, fmtDate, addDays, today, btn, field, chip, autosaver, onChange, guard } from './common.js';
-import { docsField, docsOf, docThumbs, viewDocs } from './docs.js';
+import { docsField, docsOf, docThumbs, eye, viewDocs } from './docs.js';
 import { askButtons } from './marcar.js';
 import { editMed } from './meds.js';
 
@@ -150,12 +150,10 @@ export const planWhen = (e) => { const t = today(), d = e.date === t ? 'Hoje' : 
 export const row = (name, sub, onTap) => h('button', { type: 'button', class: 'meal', onClick: onTap }, h('span', { class: 'grow' }, h('b', null, name), sub && h('span', { class: 'small muted sub x-cut' }, sub)));
 const rxName = (r) => r.title || 'Receita digitalizada';
 const rxSub = (r) => [r.note, r.to && `Até ${fmtDate(r.to)}`].filter(Boolean).join(' · ');
-/** Uma receita na lista. Com documento, tocar no nome ou no olho abre-o; o lápis altera. */
-const rxRow = (r, done) => {
-  const name = rxName(r), edit = () => editReceita(r, done), view = r.photoIds?.length > 0 && guard(() => viewDocs(r));
-  const act = (ico, label, onClick) => h('button', { type: 'button', class: 'x-act', 'aria-label': `${label}: ${name}`, html: icons[ico], onClick });
-  return h('div', { class: 'x-rxrow' }, row(name, rxSub(r), view || edit), view && act('eye', 'Ver documento', view), act('edit', 'Alterar', edit));
-};
+/** Um item na lista. Com documento, tocar no nome ou no olho abre-o; o lápis altera. */
+const item = (e, name, sub, edit) => h('div', { class: 'x-item' }, row(name, sub, e.photoIds?.length ? guard(() => viewDocs(e)) : edit), eye(e, name),
+  h('button', { type: 'button', class: 'x-act', 'aria-label': `Alterar: ${name}`, html: icons.edit, onClick: edit }));
+const rxItem = (r, done) => item(r, rxName(r), rxSub(r), () => editReceita(r, done));
 const leaveSub = (a, late) => (!a.temp ? `Desde ${when(a.date, a.time)}` : late ? `O regresso estava previsto para ${when(a.back, a.backTime)}` : backText(a));
 
 /** Ecrã Hoje: o cartão, e em cima uma linha só quando há alta em curso. As marcações têm o seu cartão, em marcar.js. */
@@ -170,9 +168,9 @@ export function dayLeaveCard(date) {
     const plans = events.filter(isPlan).sort(byWhen), next = plans.filter((e) => isToday ? e.date >= t : e.date === date);
     const altas = events.filter((e) => e.type === 'alta' && (e === leave || e.date === date || (isToday && e.date > t))).sort(byWhen);
     list.replaceChildren(
-      ...altas.map((a) => row(eventName(a), a === leave ? leaveSub(a, late) : `${when(a.date, a.time)}${a.temp ? `. ${backText(a)}` : ''}`, () => editAlta(a, draw))),
-      ...events.filter((e) => inForce(e, date, events)).sort(byWhen).map((r) => rxRow(r, draw)),
-      ...next.slice(0, 5).map((e) => row(planName(e), [planWhen(e), e.place].filter(Boolean).join(' · '), () => editPlan(e, draw))));
+      ...altas.map((a) => item(a, eventName(a), a === leave ? leaveSub(a, late) : `${when(a.date, a.time)}${a.temp ? `. ${backText(a)}` : ''}`, () => editAlta(a, draw))),
+      ...events.filter((e) => inForce(e, date, events)).sort(byWhen).map((r) => rxItem(r, draw)),
+      ...next.slice(0, 5).map((e) => item(e, planName(e), [planWhen(e), e.place].filter(Boolean).join(' · '), () => editPlan(e, draw))));
     buttons.replaceChildren(...[
       leave && btn(returnLabel(leave), () => returnSheet(leave, draw), late ? 'primary btn-block' : 'block', { id: 'leave-back' }),
       leave && btn('Juntar receita para casa', () => editReceita(null, draw, { alta: leave }), 'block', { id: 'add-rx' }),
@@ -196,7 +194,7 @@ export function render(root, [param] = []) {
       back ? h('p', { class: 'muted' }, `Voltei: ${when(back.date, back.time)}`) : a.temp && h('p', null, backText(a)),
       a.note && h('p', { class: 'x-pre' }, a.note),
       DOCS.map((g) => { const l = docsOf(a).filter((d) => d.other === !!g.other); return l.length > 0 && h('div', { class: 'stack-s' }, h('div', { class: 'label' }, g.title), docThumbs(l, urls)); }),
-      rx.length > 0 && h('div', { class: 'x-rx' }, rx.map((r) => rxRow(r, draw))),
+      rx.length > 0 && h('div', { class: 'x-rx' }, rx.map((r) => rxItem(r, draw))),
       btn('Juntar receita para casa', () => editReceita(null, draw, { alta: a }), 'block'),
       a === leave && btn(returnLabel(a), () => returnSheet(a, draw), 'block'),
       btn('Alterar a alta ou os documentos', () => editAlta(a, draw), 'block'));
