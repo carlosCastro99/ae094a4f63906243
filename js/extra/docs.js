@@ -2,7 +2,7 @@
 //  photoIds: todas as páginas, pela ordem; docs: as mesmas páginas, uma lista por documento; otherIds: numa alta, as que não são do documento de alta.
 // Nos registos de versões anteriores não há docs: ver docsOf.
 import { get, put, del, uuid } from '../core/db.js';
-import { resizeImage, confirmSheet, nowTime, isDate, plural } from '../core/util.js';
+import { resizeImage, confirmSheet, nowTime, isDate, plural, releaseUrls } from '../core/util.js';
 import { scanSheet } from './scan.js';
 import { h, sheet, toast, fmtDate, btn, guard } from './common.js';
 
@@ -29,6 +29,13 @@ export function docThumbs(docs, urls, onTap = (d) => viewDoc(d.ids)) {
     box.append(h('button', { type: 'button', class: 'x-thumb x-doc', 'aria-label': `Abrir o documento ${i + 1}, ${plural(n, 'página', 'páginas')}`, onClick: guard(() => onTap(docs[i])) }, h('img', { src: u, alt: '' }), n > 1 && h('span', { class: 'x-count' }, n)));
   })).catch((e) => console.error(e));
   return box;
+}
+
+/** Abre o que o registo tiver: um documento abre logo; havendo vários, escolhe-se qual. */
+export function viewDocs(r) {
+  const docs = docsOf(r), urls = [];
+  if (docs.length === 1) return viewDoc(docs[0].ids);
+  sheet({ title: 'Documentos', content: docThumbs(docs, urls), onClose: () => releaseUrls(urls) });
 }
 
 /** Abre um documento: as páginas passam com o dedo ou com as setas. options(id): ações para a página à vista. */
