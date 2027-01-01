@@ -1,9 +1,9 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '736097a9', FILES = {
- "css/app.css": "77fc076f17db296a708b64713403960c1efce363315a8d9c419da3d94ab61d3d",
- "css/extra.css": "11a61f1ef67db2d9808b835a746c4b194d6bbb012409b18cf0307a661173ab89",
+const VERSION = '1c393abe', FILES = {
+ "css/app.css": "85a37a858de0d429ae3d8bf5c1559b20ab85b5bec8a1de9cf7cb250e86ded13e",
+ "css/extra.css": "e8ed3e00003122c219e3037d84ab371ce18a39492ab9d7473777c3a679e61629",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
@@ -23,7 +23,7 @@ const VERSION = '736097a9', FILES = {
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/ia.js": "43f28a0654694cd7f55c81558a3cf42670e882d28d51f851ec1d77855da25319",
- "js/core/icons.js": "3e12ed99abf6fde3b7c749fc0d595a0dd7257295cc71c91451b3ba4034f3b6c6",
+ "js/core/icons.js": "7cff2cce95dd60117801819de76320b8d2282ef911d0ad093e13a9701ce32860",
  "js/core/mood.js": "4c9c09c50e2841e30fac699535b5e1323dbaa7df6ced183ba13cf8d7a795f4ab",
  "js/core/ocr.js": "c8a415e30712458c45fceb7fd0592341cff0f0736357944ce695746189cec6c1",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
@@ -36,10 +36,10 @@ const VERSION = '736097a9', FILES = {
  "js/core/util.js": "25435b06dfcc917f9ffc572abc5b16e00a739363b3ac796c99f3513ed8b4b77a",
  "js/core/visitas.js": "28f839538a6a51ca9679495f67106d34e4e5d401c6c805cac16b416fea042d35",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
- "js/core/zoom.js": "aa6d89f7675a16fda39d3456bc2a37e3e287ce75f84d25412d0454a796420765",
+ "js/core/zoom.js": "9b44ae14015dd6ead1cdc775958e0109d805ca38790e8cce55acb964e008e097",
  "js/extra/altas.js": "178448672877704f82e604707d0212729256f6a1094c06e3150ef0826bee3036",
  "js/extra/common.js": "7ca53fb0cd66473c86d228cee5e7511a853b7e5cea341de5501067f346acaead",
- "js/extra/docs.js": "1fb665042037352f572f193f195bc0edf9052ff9b8b6d8a2aa3bda9ea560512f",
+ "js/extra/docs.js": "4ee130776ea95280d1648379c53573d88284d24c07c67cd0620763cccecdce70",
  "js/extra/ementa.js": "455097b395020f772d229863f89bd7c0511efc0d65f82049fdd72720c61ebe09",
  "js/extra/exams.js": "88f1d7ea0946e633951e1927e08dddb510a7f26a66b264d9f24fd9471615acbf",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",

@@ -9,14 +9,13 @@ export function zoom({ src, title, alt = '', options, onClose }) {
   let at = 0, s = 1, x = 0, y = 0, slide = 0; // ampliação e posição da página à vista; slide: quanto o dedo já puxou para outra página
   const imgs = srcs.map((u, i) => h('img', { src: u, alt: n > 1 ? `Página ${i + 1}` : alt, draggable: false, decoding: 'async' }));
   const track = h('div', { class: 'zoom-track' }, imgs.map((im, i) => h('div', { class: 'zoom-page', style: { left: `calc(${i * 100}% + ${i * GAP}px)` } }, im)));
-  const stage = h('div', { class: 'zoom-stage' }, track), count = h('b', { class: 'grow', role: 'status' });
-  const arrow = (ico, label, d) => h('button', { type: 'button', class: 'btn zoom-arrow', 'aria-label': label, html: icons[ico], onClick: () => go(d) });
-  const back = arrow('left', 'Página anterior', -1), fwd = arrow('right', 'Página seguinte', 1);
+  const stage = h('div', { class: 'zoom-stage' }, track), count = h('span', { role: 'status' });
+  const act = (ico, label, onClick) => h('button', { type: 'button', class: 'zoom-btn', 'aria-label': label, html: icons[ico], onClick });
+  const back = act('left', 'Página anterior', () => go(-1)), fwd = act('right', 'Página seguinte', () => go(1));
   const close = () => { if (!dlg.isConnected) return; watch.disconnect(); dlg.close(); dlg.remove(); onClose && onClose(); };
-  const dlg = h('dialog', { class: 'zoom', 'aria-label': title }, stage,
-    h('div', { class: 'zoom-bar' }, count, n > 1 && back, n > 1 && fwd,
-      options && h('button', { type: 'button', class: 'btn', onClick: () => options(at, close) }, 'Opções'),
-      h('button', { type: 'button', class: 'btn', onClick: close }, 'Fechar')));
+  const dlg = h('dialog', { class: 'zoom', 'aria-label': title }, 
+    h('div', { class: 'zoom-bar' }, act('close', 'Fechar', close), h('b', null, title), options ? act('dots', 'Opções', () => options(at, close)) : h('span')),
+    stage, n > 1 && h('div', { class: 'zoom-foot' }, h('div', { class: 'zoom-pager' }, back, count, fwd)));
 
   const W = () => stage.clientWidth, H = () => stage.clientHeight;
   const draw = (smooth) => {
@@ -30,7 +29,7 @@ export function zoom({ src, title, alt = '', options, onClose }) {
     const mx = Math.max(0, (w * k - W()) / 2), my = Math.max(0, (t * k - H()) / 2);
     x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
   };
-  const label = () => { count.textContent = n > 1 ? `${at + 1}/${n}` : title; back.disabled = at === 0; fwd.disabled = at === n - 1; };
+  const label = () => { count.textContent = `${at + 1} de ${n}`; back.disabled = at === 0; fwd.disabled = at === n - 1; };
   const reset = () => { s = 1; x = y = slide = 0; };
   const go = (d) => { const to = Math.min(n - 1, Math.max(0, at + d)); if (to !== at) reset(); at = to; slide = 0; label(); draw(true); };
 
