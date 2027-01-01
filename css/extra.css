@@ -45,8 +45,6 @@
 .x-err:empty{display:none}
 .field input[aria-invalid=true]{border-color:var(--danger);border-width:2px}
 .x-scroll{overflow:auto;-webkit-overflow-scrolling:touch}
-.x-report-img{display:block;width:100%;border-radius:10px}
-.x-report-img.big{width:260%;max-width:none}
 
 /* gráficos */
 .x-chart{margin:0}
@@ -140,10 +138,6 @@
 /* documentos */
 .x-doc{position:relative}
 .x-count{position:absolute;right:3px;bottom:3px;min-width:22px;padding:0 5px;border-radius:11px;background:var(--accent);color:var(--accent-text);font-size:14px;font-weight:700;line-height:22px;text-align:center}
-.x-pages{display:flex;flex:none;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.x-pages::-webkit-scrollbar{display:none}
-.x-page{flex:0 0 100%;min-width:0;max-height:62dvh;overflow:auto;overscroll-behavior:auto contain;scroll-snap-align:start;scroll-snap-stop:always}
-.x-doc-options .stack-s{margin-top:12px}
 
 /* receita na lista: nome, ver e alterar */
 .x-rxrow{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}

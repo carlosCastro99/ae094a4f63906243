@@ -1,6 +1,7 @@
 // Fotografias dos medicamentos e identificação por IA. A foto fica no telemóvel e é lida nele; à IA só vão as palavras lidas.
 import { all, get, put, del, uuid } from '../core/db.js';
-import { nowTime, resizeImage, zoom, canvasBlob } from '../core/util.js';
+import { nowTime, resizeImage, canvasBlob } from '../core/util.js';
+import { zoom } from '../core/zoom.js';
 import { identify } from '../core/ia.js';
 import { setupKey } from '../views/ia.js';
 import { copyText } from '../core/errlog.js';
