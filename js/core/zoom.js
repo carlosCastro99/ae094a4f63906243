@@ -3,8 +3,8 @@ import { h } from './util.js';
 import { icons } from './icons.js';
 
 const MAX = 6, GAP = 24;
-/** src: uma imagem ou uma lista de páginas. options(i, close): botão Opções para a página i; é ela que fecha, se quiser. */
-export function zoom({ src, title, alt = '', options, onClose }) {
+/** src: uma imagem ou uma lista de páginas. options(i, close): botão Opções para a página i; é ela que fecha, se quiser. save: botão Descarregar. */
+export function zoom({ src, title, alt = '', options, save, onClose }) {
   const srcs = [src].flat(), n = srcs.length;
   let at = 0, s = 1, x = 0, y = 0, slide = 0; // ampliação e posição da página à vista; slide: quanto o dedo já puxou para outra página
   const imgs = srcs.map((u, i) => h('img', { src: u, alt: n > 1 ? `Página ${i + 1}` : alt, draggable: false, decoding: 'async' }));
@@ -14,7 +14,7 @@ export function zoom({ src, title, alt = '', options, onClose }) {
   const back = act('left', 'Página anterior', () => go(-1)), fwd = act('right', 'Página seguinte', () => go(1));
   const close = () => { if (!dlg.isConnected) return; watch.disconnect(); dlg.close(); dlg.remove(); onClose && onClose(); };
   const dlg = h('dialog', { class: 'zoom', 'aria-label': title }, 
-    h('div', { class: 'zoom-bar' }, act('close', 'Fechar', close), h('b', null, title), options ? act('dots', 'Opções', () => options(at, close)) : h('span')),
+    h('div', { class: 'zoom-bar' }, act('close', 'Fechar', close), h('b', null, title), h('span', { class: 'zoom-acts' }, save && act('download', 'Descarregar', save), options && act('dots', 'Opções', () => options(at, close)))),
     stage, n > 1 && h('div', { class: 'zoom-foot' }, h('div', { class: 'zoom-pager' }, back, count, fwd)));
 
   const W = () => stage.clientWidth, H = () => stage.clientHeight;

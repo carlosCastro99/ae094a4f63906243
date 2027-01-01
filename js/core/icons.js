@@ -22,5 +22,6 @@ export const icons = {
   edit: s('<path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.500a2.100 2.100 0 0 1 0 3L8.500 19zM14.500 6l3.500 3.500"/>'),
   close: s('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'),
   dots: s('<circle cx="5.500" cy="12" r="1.300" fill="currentColor"/><circle cx="12" cy="12" r="1.300" fill="currentColor"/><circle cx="18.500" cy="12" r="1.300" fill="currentColor"/>'),
+  download: s('<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>'),
   plus: s('<path d="M12 5v14M5 12h14"/>')
 };

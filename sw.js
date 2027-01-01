@@ -1,8 +1,8 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '312ee37f', FILES = {
- "css/app.css": "8add87e4aca7b551d40b4d30a9be33ca3b42d26442977a209a2be614f4f81e20",
+const VERSION = '1a3769b6', FILES = {
+ "css/app.css": "a9d17fde9aeeeecbbfc24f6cc163bc6949d3eb4d9d96ee00f4b8ad804d72a6df",
  "css/extra.css": "ccce7d8650658251d64533769fe71e03b7c1e02f8d84465681ca6799a6dea4f8",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
@@ -24,7 +24,7 @@ const VERSION = '312ee37f', FILES = {
  "js/core/exif.js": "6994f354292af642f83f1f07e8568984d2744dc83e2bd630e05c0274efdb458d",
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/ia.js": "43f28a0654694cd7f55c81558a3cf42670e882d28d51f851ec1d77855da25319",
- "js/core/icons.js": "7cff2cce95dd60117801819de76320b8d2282ef911d0ad093e13a9701ce32860",
+ "js/core/icons.js": "211a1dcf974aba35195e990e12f1a5ffbe101d1942a5001f883d92e31476d6c1",
  "js/core/mood.js": "4c9c09c50e2841e30fac699535b5e1323dbaa7df6ced183ba13cf8d7a795f4ab",
  "js/core/ocr.js": "c8a415e30712458c45fceb7fd0592341cff0f0736357944ce695746189cec6c1",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
@@ -37,10 +37,10 @@ const VERSION = '312ee37f', FILES = {
  "js/core/util.js": "25435b06dfcc917f9ffc572abc5b16e00a739363b3ac796c99f3513ed8b4b77a",
  "js/core/visitas.js": "28f839538a6a51ca9679495f67106d34e4e5d401c6c805cac16b416fea042d35",
  "js/core/zip.js": "04d58ee8665504194ab1738b847496090c69b5e095032d16c99f96b648d6048e",
- "js/core/zoom.js": "9b44ae14015dd6ead1cdc775958e0109d805ca38790e8cce55acb964e008e097",
+ "js/core/zoom.js": "94d10812daa25b48026ea5f1e266a4f213b56e6bd3a11dfe3c048826e7b8864c",
  "js/extra/altas.js": "be87d4f43cf696db8b719fb67b1858fe4a29e81c0108eeb8473a4388cb3e39d5",
  "js/extra/common.js": "737edf99c598430a90975297e32e0c3cc2f418156540c46894b46c34d8dd3328",
- "js/extra/docs.js": "1fc77091787298fc043c6d1f6b5e0294b89b32330474548df51d27c613a2f43c",
+ "js/extra/docs.js": "c3bea73154307902db2853071926d93176e924b22d34e81c88d4e67f3466914e",
  "js/extra/ementa.js": "455097b395020f772d229863f89bd7c0511efc0d65f82049fdd72720c61ebe09",
  "js/extra/exams.js": "88f1d7ea0946e633951e1927e08dddb510a7f26a66b264d9f24fd9471615acbf",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",
@@ -48,7 +48,7 @@ const VERSION = '312ee37f', FILES = {
  "js/extra/lib/align.js": "fb8acd24f51e40b68a7d340887d04dafd576a8af28c03b52f7e8d33bcd83adb3",
  "js/extra/lib/chart.js": "9294531d2c3baf5e4ce942623a1e35c7fb3a33402711bd21356cedea0f66fe0a",
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
- "js/extra/lib/pdf.js": "f6bfaac41d8a372a2e0b929036c9685898e2f0da6fe8f6a20e7642295c26d29d",
+ "js/extra/lib/pdf.js": "d111a3da786986cb4ee3652c3efcd193f151dd7357e6cb5b5aaf807101ac90fc",
  "js/extra/lib/video.js": "fa464709d1ce0520bc977a95f6b9437cee1439af58d1ccb17e5027334657e4f9",
  "js/extra/marcar.js": "6767a8c3986d8cce137fb523d09e69c540de930607f9b3f5ed81f3a6feb87048",
  "js/extra/medfoto.js": "ae65dda2830de00038b6905c159882d66f93c127ca450a485ecf492180c6b28c",
