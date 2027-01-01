@@ -144,3 +144,10 @@
 .x-rxrow .meal{flex:1;min-width:0;border-bottom:0}
 .x-act{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--accent)}
 .x-act svg{width:24px;height:24px}
+
+/* ações em lista */
+.x-menu-list{border-radius:16px;background:var(--bg);overflow:hidden}
+.x-menu-list button{display:block;width:100%;min-height:52px;padding:12px 16px;border:0;background:none;color:var(--text);font-weight:600;text-align:left}
+.x-menu-list button+button{border-top:1px solid var(--line)}
+.x-menu-list button:active{background:var(--line)}
+.x-menu-list.danger button{color:var(--danger)}

@@ -46,8 +46,8 @@ export async function viewDoc(ids, options) {
   const src = pages.map((p) => URL.createObjectURL(p.blob)), many = pages.length > 1;
   zoom({ src, title: many ? 'Documento' : 'Fotografia', alt: `Fotografia de ${fmtDate(pages[0].date, 'medium')}`, onClose: () => releaseUrls(src),
     options: options && ((i, close) => {
-      const s = sheet({ title: many ? `Página ${i + 1} de ${pages.length}` : 'Opções', content: h('div', { class: 'stack-s' }, options(pages[i].id).filter(Boolean)
-        .map((o) => btn(o.label, async () => { if (await o.onClick() !== false) { s.close(); close(); } }, o.kind ? `${o.kind} btn-block` : 'block'))) });
+      const s = sheet({ title: many ? `Página ${i + 1} de ${pages.length}` : 'Opções', content: [false, true].map((danger) => h('div', { class: `x-menu-list ${danger ? 'danger' : ''}` }, options(pages[i].id).filter((o) => o && !!o.kind === danger)
+        .map((o) => h('button', { type: 'button', onClick: guard(async () => { if (await o.onClick() !== false) { s.close(); close(); } }) }, o.label)))) });
     }) });
 }
 
