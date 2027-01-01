@@ -7,6 +7,7 @@
   --accent:#11594e;--accent-text:#fff;--accent-soft:#d5e8e1;
   --warn:#734600;--warn-soft:#fdeec6;--danger:#a8201f;--danger-soft:#fbe3e1;--ok:#24653b;
   --field:#fff;--shadow:none;
+  --away:#1f6596;--away-soft:#dcebf7;--away-pine:#74c0f5;
   --radius:20px;--nav-h:68px;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
 }
@@ -15,7 +16,7 @@
   --pine:#0f3a34;--pine-2:#184b43;--on-pine-2:#b1d2c8;
   --accent:#8ad3c0;--accent-text:#06251f;--accent-soft:#1c3b34;
   --warn:#f3c969;--warn-soft:#362b12;--danger:#ff9c93;--danger-soft:#41201e;--ok:#8fd1a4;
-  --field:#0d1a17;
+  --field:#0d1a17;--away:#8cc8f0;--away-soft:#152c3c;
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg)}
@@ -220,11 +221,14 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 .hero .day-title span{color:var(--on-pine-2);font-size:19px}
 .trail{display:block;width:calc(100% + 32px);max-width:none;height:auto;margin:0 -16px}
 .trail .hill{fill:var(--pine-2)}
-.trail .walked,.trail .ahead{fill:none;stroke:#fff;stroke-width:3.500;stroke-linecap:round}
+.trail .walked,.trail .ahead,.trail .away{fill:none;stroke:#fff;stroke-width:3.500;stroke-linecap:round}
+.trail .away{stroke:var(--away-pine);stroke-width:4.500}
 .trail .ahead{stroke:var(--on-pine-2);stroke-width:2.500;stroke-dasharray:.1 8}
 .trail .past{fill:#fff}
 .trail .next{fill:var(--pine);stroke:var(--on-pine-2);stroke-width:2}
 .trail .now{fill:var(--gorse);stroke:var(--pine);stroke-width:4}
+.trail .past.out{fill:var(--away-pine)}
+.trail .now.out{stroke:var(--away-pine)}
 .trail .flag{fill:#fff;stroke:#fff;stroke-width:2;stroke-linejoin:round}
 .trail text{font-size:14px;font-weight:600;fill:var(--on-pine-2);font-variant-numeric:tabular-nums}
 .trail text.on{fill:#fff;font-weight:800;font-size:16px}
@@ -297,6 +301,11 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 #nav a[aria-current=page] svg{background:var(--accent);color:var(--accent-text)}
 .shutter{background:var(--gorse);outline-color:var(--pine-2)}
 .tl>li.key::after{background:var(--gorse);border-color:var(--accent)}
+.tl>li.away::before{background:var(--away)}
+.tl>li.away::after{background:var(--away);border-color:var(--away)}
+.tl>li.away .card{background:var(--away-soft)}
+.tl>li.away .tl-ev{background:var(--card)}
+.tl-out{color:var(--away);font-weight:600}
 .sheet{border-radius:26px 26px 0 0}
 .trail .hit{fill:transparent}
 .trail a{cursor:pointer;touch-action:manipulation}

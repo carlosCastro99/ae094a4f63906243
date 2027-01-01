@@ -1,7 +1,8 @@
 // Peças partilhadas pelos ecrãs de js/extra.
 import { get, update, all } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, sheet, toast, fmtDate, addDays, today, diffDays, dayNumber, treatmentDay, debounce, errorText, isDate } from '../core/util.js';
+import { h, sheet, toast, fmtDate, addDays, today, diffDays, debounce, errorText, isDate } from '../core/util.js';
+import { titles } from '../core/days.js';
 
 export const LAB_FIELDS = [
   { key: 'neutrofilos', label: 'Neutrófilos', unit: '×10³/µL', hint: 'Valor absoluto, não a percentagem. ×10⁹/L é o mesmo número. Se vier em /µL, divide por 1000.' },
@@ -121,16 +122,10 @@ export function onChange(stores, fn) {
   return () => removeEventListener('db:change', l);
 }
 
-/** Dia de internamento, ou contagem desde a entrada quando já houve alta sem novo internamento. */
+/** Os mesmos textos do ecrã Hoje, para o timelapse e o resumo. */
 export function dayLabels(date, s, events = []) {
-  const n = s.admissionDate ? dayNumber(date, s.admissionDate) : null, t = s.treatmentDate ? treatmentDay(date, s.treatmentDate) : null;
-  const moves = events.filter((e) => (e.type === 'alta' || e.type === 'internamento') && e.date < date)
-    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  const home = moves.at(-1)?.type === 'alta';
-  return {
-    stay: n == null ? null : home ? `Dia ${n} desde o internamento` : `Dia ${n} de internamento`,
-    treat: t == null ? null : `Dia ${t} de tratamento`,
-  };
+  const t = titles(date, s, events);
+  return { stay: t.n == null ? null : t.main + (t.paused && `, ${t.paused.toLowerCase()}`), treat: t.tr == null ? null : `Dia ${t.tr} de tratamento` };
 }
 
 /** Partilhar um ficheiro já preparado. Tem de ser chamado diretamente por um toque. */
