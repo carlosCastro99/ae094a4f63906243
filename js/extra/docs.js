@@ -1,12 +1,13 @@
 // Documentos digitalizados. Um documento são uma ou mais páginas, cada uma um registo de photos. No registo a que pertencem ficam:
 //  photoIds: todas as páginas, pela ordem; docs: as mesmas páginas, uma lista por documento; otherIds: numa alta, as que não são do documento de alta.
 // Nos registos de versões anteriores não há docs: ver docsOf.
-import { get, put, del, uuid } from '../core/db.js';
+import { get, put, del, uuid, readBytes } from '../core/db.js';
 import { resizeImage, confirmSheet, nowTime, isDate, plural, releaseUrls } from '../core/util.js';
 import { icons } from '../core/icons.js';
 import { zoom } from '../core/zoom.js';
 import { scanSheet } from './scan.js';
-import { h, sheet, toast, fmtDate, btn, guard } from './common.js';
+import { h, sheet, toast, fmtDate, btn, guard, shareFile } from './common.js';
+import { PDFDoc } from './lib/pdf.js';
 
 /** Os documentos de um registo: [{ ids, other }]. As páginas por juntar formam um só documento, exceto nos exames e nos "outros", onde ninguém sabe se são da mesma folha. */
 export function docsOf(r) {
@@ -43,12 +44,24 @@ export function viewDocs(r) {
 /** O olho que abre os documentos de um item numa lista, ou null se não tiver nenhum. */
 export const eye = (r, name) => (r.photoIds?.length ? h('button', { type: 'button', class: 'x-act', 'aria-label': `Ver documento: ${name}`, html: icons.eye, onClick: guard(() => viewDocs(r)) }) : null);
 
+/** Um PDF com as páginas do documento, feito no telemóvel. */
+async function docPdf(pages) {
+  const pdf = new PDFDoc({ title: 'Documento' });
+  for (const p of pages) {
+    const bytes = await readBytes('photos', p.id);
+    if (!bytes) throw new Error('uma das páginas não abriu. Fecha a app e volta a tentar');
+    pdf.full(new Uint8Array(bytes), p.w, p.h);
+  }
+  return new File([pdf.toBlob()], `documento-${pages[0].date}.pdf`, { type: 'application/pdf' });
+}
+
 /** Abre um documento em ecrã inteiro. options(id): ações para a página à vista. */
 export async function viewDoc(ids, options) {
   const pages = (await Promise.all(ids.map((id) => get('photos', id)))).filter((p) => p?.blob);
   if (!pages.length) { toast('Esta fotografia já não existe', 'warn'); return; }
   const src = pages.map((p) => URL.createObjectURL(p.blob)), many = pages.length > 1;
-  zoom({ src, title: many ? 'Documento' : 'Fotografia', alt: `Fotografia de ${fmtDate(pages[0].date, 'medium')}`, onClose: () => releaseUrls(src),
+  const pdf = docPdf(pages); pdf.catch((e) => console.warn(e)); // fica pronto antes do toque: o iOS só abre a partilha logo a seguir
+  zoom({ src, title: many ? 'Documento' : 'Fotografia', alt: `Fotografia de ${fmtDate(pages[0].date, 'medium')}`, onClose: () => releaseUrls(src), save: guard(async () => { await shareFile(await pdf); }),
     options: options && ((i, close) => {
       const s = sheet({ title: many ? `Página ${i + 1} de ${pages.length}` : 'Opções', content: [false, true].map((danger) => h('div', { class: `x-menu-list ${danger ? 'danger' : ''}` }, options(pages[i].id).filter((o) => o && !!o.kind === danger)
         .map((o) => h('button', { type: 'button', onClick: guard(async () => { if (await o.onClick() !== false) { s.close(); close(); } }) }, o.label)))) });

@@ -163,6 +163,14 @@ export class PDFDoc {
     this.y += dh + 12;
   }
 
+  /** Uma imagem por página, ao centro e do tamanho da folha, deitada se a imagem o for. */
+  full(bytes, w, h) {
+    if (this.page.ops.length) this.newPage();
+    const [pw, ph] = this.page.size = w > h ? [H, W] : [W, H], k = Math.min(pw / w, ph / h), id = this.images.push({ bytes, w, h });
+    this.page.images.push(id);
+    this.page.ops.push(`q ${n2(w * k)} 0 0 ${n2(h * k)} ${n2((pw - w * k) / 2)} ${n2((ph - h * k) / 2)} cm /I${id} Do Q`);
+  }
+
   toBlob() {
     const parts = []; const offsets = []; let pos = 0;
     const push = (d) => { const b = typeof d === 'string' ? latin(d) : d; parts.push(b); pos += b.length; };
@@ -174,6 +182,7 @@ export class PDFDoc {
     };
     const count = this.pages.length;
     this.pages.forEach((p, i) => {
+      if (p.size) return; // página só com a imagem
       const num = `${i + 1} / ${count}`;
       this.put(this.footer, M, H - 30, { size: 8.5, gray: 0.35 }, p);
       this.put(num, W - M - textWidth(num, 8.5), H - 30, { size: 8.5, gray: 0.35 }, p);
@@ -192,7 +201,7 @@ export class PDFDoc {
     this.pages.forEach((p, i) => {
       const id = pg0 + i * 2;
       const xo = p.images.length ? ` /XObject << ${p.images.map((n) => `/I${n} ${img0 + n - 1} 0 R`).join(' ')} >>` : '';
-      obj(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${id + 1} 0 R >>`);
+      obj(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(p.size || [W, H]).join(' ')}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${id + 1} 0 R >>`);
       const s = latin(p.ops.join('\n'));
       obj(id + 1, `<< /Length ${s.length} >>`, s);
     });
