@@ -3,6 +3,7 @@
 // Nos registos de versões anteriores não há docs: ver docsOf.
 import { get, put, del, uuid } from '../core/db.js';
 import { resizeImage, confirmSheet, nowTime, isDate, plural, releaseUrls } from '../core/util.js';
+import { zoom } from '../core/zoom.js';
 import { scanSheet } from './scan.js';
 import { h, sheet, toast, fmtDate, btn, guard } from './common.js';
 
@@ -38,31 +39,16 @@ export function viewDocs(r) {
   sheet({ title: 'Documentos', content: docThumbs(docs, urls), onClose: () => releaseUrls(urls) });
 }
 
-/** Abre um documento: as páginas passam com o dedo ou com as setas. options(id): ações para a página à vista. */
+/** Abre um documento em ecrã inteiro. options(id): ações para a página à vista. */
 export async function viewDoc(ids, options) {
   const pages = (await Promise.all(ids.map((id) => get('photos', id)))).filter((p) => p?.blob);
   if (!pages.length) { toast('Esta fotografia já não existe', 'warn'); return; }
-  const n = pages.length, srcs = pages.map((p) => URL.createObjectURL(p.blob));
-  let at = 0, s = null;
-  const slides = srcs.map((src, i) => {
-    const img = h('img', { src, alt: n > 1 ? `Página ${i + 1}` : `Fotografia de ${fmtDate(pages[i].date, 'medium')}`, class: 'x-report-img', decoding: 'async' });
-    img.addEventListener('click', () => img.classList.toggle('big'));
-    return h('div', { class: 'x-page' }, img);
-  });
-  const strip = h('div', { class: 'x-pages' }, slides), count = h('b', { class: 'grow', role: 'status' });
-  const go = (d) => strip.scrollTo({ left: Math.min(n - 1, Math.max(0, at + d)) * strip.clientWidth, behavior: 'smooth' });
-  const back = btn('Anterior', () => go(-1)), fwd = btn('Seguinte', () => go(1)), list = h('div', { class: 'stack-s' });
-  const draw = () => {
-    count.textContent = `Página ${at + 1} de ${n}`; back.disabled = at === 0; fwd.disabled = at === n - 1;
-    slides.forEach((x, i) => { if (i !== at) x.firstChild.classList.remove('big'); });
-    if (options) list.replaceChildren(...options(pages[at].id).filter(Boolean).map((o) => btn(o.label, async () => { if (await o.onClick() !== false) s.close(); }, o.kind ? `${o.kind} btn-block` : 'block')));
-  };
-  strip.addEventListener('scroll', () => { const i = Math.round(strip.scrollLeft / (strip.clientWidth || 1)); if (i !== at && i >= 0 && i < n) { at = i; draw(); } }, { passive: true });
-  draw();
-  s = sheet({ title: n > 1 ? 'Documento' : 'Fotografia', className: 'x-doc-sheet', onClose: () => srcs.forEach((u) => URL.revokeObjectURL(u)), content: [
-    n > 1 && h('div', { class: 'row' }, count, back, fwd), strip,
-    h('p', { class: 'muted small' }, n > 1 ? 'Passa o dedo para mudar de página. Toca na página para ampliar.' : 'Toca na imagem para ampliar.'),
-    options && h('details', { class: 'x-details x-doc-options' }, h('summary', null, 'Opções'), list)] });
+  const src = pages.map((p) => URL.createObjectURL(p.blob)), many = pages.length > 1;
+  zoom({ src, title: many ? 'Documento' : 'Fotografia', alt: `Fotografia de ${fmtDate(pages[0].date, 'medium')}`, onClose: () => releaseUrls(src),
+    options: options && ((i, close) => {
+      const s = sheet({ title: many ? `Página ${i + 1} de ${pages.length}` : 'Opções', content: h('div', { class: 'stack-s' }, options(pages[i].id).filter(Boolean)
+        .map((o) => btn(o.label, async () => { if (await o.onClick() !== false) { s.close(); close(); } }, o.kind ? `${o.kind} btn-block` : 'block'))) });
+    }) });
 }
 
 /**

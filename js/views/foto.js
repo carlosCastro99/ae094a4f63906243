@@ -1,6 +1,7 @@
 import { put, del, update, all, byDate, uuid, mainPhoto, mainPhotosByDate, setMainPhoto, readBytes } from '../core/db.js';
 import { getSettings } from '../core/settings.js';
-import { h, today, nowTime, fmtDate, isDate, toast, sheet, zoom, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
+import { h, today, nowTime, fmtDate, isDate, toast, sheet, confirmSheet, resizeImage, canvasBlob, errorText, plural, releaseUrls } from '../core/util.js';
+import { zoom } from '../core/zoom.js';
 import { titles } from '../core/days.js';
 import { readExif, nameDate, withDate } from '../core/exif.js';
 import { openFile, faces, faceThumb, frame } from '../core/frame.js';
@@ -243,7 +244,7 @@ async function gallery(root, day = null, other = false) {
       h('p', { class: 'note warn' }, 'Não a apagues.')) });
     if (gone) return;
     const u = URL.createObjectURL(p.blob);
-    zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: p.caption || `Foto de ${fmtDate(p.date)} às ${p.time}`, options: () => viewer(p, isMain, n), onClose: () => releaseUrls([u]) });
+    zoom({ src: u, title: `${fmtDate(p.date, 'short')}, ${p.time}`, alt: p.caption || `Foto de ${fmtDate(p.date)} às ${p.time}`, options: (i, close) => { close(); viewer(p, isMain, n); }, onClose: () => releaseUrls([u]) });
   }
   function viewer(p, isMain, n) {
     let file = null;

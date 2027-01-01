@@ -1,5 +1,6 @@
 import { all, get, byDate, put, del, update, uuid } from '../core/db.js';
-import { nowTime, confirmSheet, zoom } from '../core/util.js';
+import { nowTime, confirmSheet } from '../core/util.js';
+import { zoom } from '../core/zoom.js';
 import { h, sheet, toast, fmtDate, today, btn, field, chip, dayNav, autosaver, scale, onChange, guard } from './common.js';
 import { photoButton, savePhoto, dropPhoto, photoUrls, thumb, sameMed, fullName, splitName, identifySheet } from './medfoto.js';
 

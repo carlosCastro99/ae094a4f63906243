@@ -1,6 +1,7 @@
 // Ementa da semana: a folha onde se escolhem as refeições da semana seguinte. Guarda a foto e o retângulo de cada dia.
 import { get, put, del, update, uuid } from '../core/db.js';
-import { resizeImage, confirmSheet, nowTime, zoom, releaseUrls, isDate } from '../core/util.js';
+import { resizeImage, confirmSheet, nowTime, releaseUrls, isDate } from '../core/util.js';
+import { zoom } from '../core/zoom.js';
 import { DAYS, sheets, dayMenu, dayText, monday, nextMonday, readSheet, rotate } from '../core/ementa.js';
 import { h, sheet, toast, fmtDate, addDays, today, btn, field, chip, guard } from './common.js';
 
