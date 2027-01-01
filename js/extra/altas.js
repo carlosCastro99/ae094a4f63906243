@@ -7,6 +7,7 @@ import { h, sheet, toast, fmtDate, addDays, today, btn, field, chip, autosaver, 
 import { docsField, docsOf, docThumbs, eye, viewDocs } from './docs.js';
 import { askButtons } from './marcar.js';
 import { editMed } from './meds.js';
+import { splitName } from './medfoto.js';
 
 const when = (d, t) => fmtDate(d) + (t ? ` às ${t}` : '');
 const allEvents = () => all('events');
@@ -100,10 +101,10 @@ export function editReceita(e, done, { alta } = {}) {
     check: (c) => !c.title.trim() && !c.photoIds.length ? 'Escreve o que é, ou digitaliza a receita.' : c.to && c.to < c.date ? 'O fim está antes do início. Confirma os dias.' : '',
     extra: async (c, box, leaveTo) => {
       const med = c.medId && await get('meds', c.medId);
-      box.replaceChildren(med ? h('p', { class: 'note' }, 'Está na lista da medicação. As tomas registam-se em Mais, Medicação.')
+      box.replaceChildren(med ? h('p', { class: 'note' }, 'Está na lista de casa. As tomas registam-se em Mais, Medicação.')
         : btn('É um medicamento: pôr na medicação', () => {
           if (!c.title.trim()) { toast('Escreve primeiro o nome.', 'warn'); return; }
-          leaveTo(() => editMed(null, async (rec) => { if (rec) await update('events', c.id, (r) => r && { ...r, medId: rec.id }); done?.(); }, { name: c.title.trim(), dose: c.note.trim().replace(/\s*\n\s*/g, ', ') }));
+          leaveTo(() => editMed(null, async (rec) => { if (rec) await update('events', c.id, (r) => r && { ...r, medId: rec.id }); done?.(); }, { home: true, ...(splitName(c.title) || { name: c.title.trim() }), dose: c.note.trim().replace(/\s*\n\s*/g, ', ') }));
         }, 'block'));
     },
   });
@@ -151,9 +152,9 @@ export const row = (name, sub, onTap) => h('button', { type: 'button', class: 'm
 const rxName = (r) => r.title || 'Receita digitalizada';
 const rxSub = (r) => [r.note, r.to && `Até ${fmtDate(r.to)}`].filter(Boolean).join(' · ');
 /** Um item na lista. Com documento, tocar no nome ou no olho abre-o; o lápis altera. */
-const item = (e, name, sub, edit) => h('div', { class: 'x-item' }, row(name, sub, e.photoIds?.length ? guard(() => viewDocs(e)) : edit), eye(e, name),
+export const item = (e, name, sub, edit) => h('div', { class: 'x-item' }, row(name, sub, e.photoIds?.length ? guard(() => viewDocs(e)) : edit), eye(e, name),
   h('button', { type: 'button', class: 'x-act', 'aria-label': `Alterar: ${name}`, html: icons.edit, onClick: edit }));
-const rxItem = (r, done) => item(r, rxName(r), rxSub(r), () => editReceita(r, done));
+export const rxItem = (r, done) => item(r, rxName(r), rxSub(r), () => editReceita(r, done));
 const leaveSub = (a, late) => (!a.temp ? `Desde ${when(a.date, a.time)}` : late ? `O regresso estava previsto para ${when(a.back, a.backTime)}` : backText(a));
 
 /** Ecrã Hoje: o cartão, e em cima uma linha só quando há alta em curso. As marcações têm o seu cartão, em marcar.js. */
