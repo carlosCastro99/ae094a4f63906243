@@ -80,6 +80,14 @@
 .x-table .x-num{padding:7px 0 7px 8px}
 .x-wide th:first-child,.x-wide td:first-child{position:sticky;left:0;background:var(--card);padding-right:10px}
 .x-wide td{white-space:nowrap}
+.x-cmp tbody th{color:var(--text);font-weight:600;min-width:104px}
+.x-cmp td,.x-cmp thead .x-num{white-space:nowrap;min-width:58px}
+.x-u{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.x-read{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.x-read>input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:var(--accent)}
+.x-read>:not(input,b){grid-column:2;min-width:0}
+.x-read .x-unit input{min-width:0;width:100%}
+.x-read.off>:not(input[type=checkbox]){opacity:.5}
 .x-wide::after{content:"Desliza a tabela para o lado";position:sticky;left:0;display:inline-block;padding-top:6px;font-size:14px;color:var(--muted)}
 
 /* timelapse */

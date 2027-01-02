@@ -1,9 +1,9 @@
 // A app corre sempre a partir da cache; o site só existe durante a instalação e as atualizações.
 // Lista gerada por tests/a_gen_precache.mjs. Cada ficheiro é conferido por SHA-256 antes de entrar.
 /* PRECACHE:START */
-const VERSION = '1a3769b6', FILES = {
+const VERSION = '388ab082', FILES = {
  "css/app.css": "a9d17fde9aeeeecbbfc24f6cc163bc6949d3eb4d9d96ee00f4b8ad804d72a6df",
- "css/extra.css": "ccce7d8650658251d64533769fe71e03b7c1e02f8d84465681ca6799a6dea4f8",
+ "css/extra.css": "0458177715b60cb6ce0a7128ced4fa245dd81507dc6021dabcf8634208afd9e5",
  "drive/Code.gs": "b5a26d6aa0c370bd5f36f0b69b0b0eef3e003631795048c33e540a88eddd5a7a",
  "drive/appsscript.json": "8a9a50b27d00ebe44c2232f4fc222dbc8d989f829dc8f464b11e1dd2f2c538d1",
  "icons/apple-touch-icon.png": "021e419ef1465a89b00577b44f5d4d5f5196af0ea668085125f6a7bd045c7af0",
@@ -14,7 +14,7 @@ const VERSION = '1a3769b6', FILES = {
  "index.html": "538b0dd1bcde883112a07bf67e8c8c2c6b7c6c126c77f134dc1ff0f9a2869631",
  "js/app.js": "7044824d438c9d816c997b35690792ba7967f2834db64af11a10ae3bd0117dcf",
  "js/core/auto.js": "aa1df742365c0513cf3e85086f0e44e5db808eea6bd6a365369ac1219beb18d1",
- "js/core/backup.js": "fdca36890e00d3abcf8dade367f6f96db240f5258375ec1b481655816ec5797e",
+ "js/core/backup.js": "08f1b978e1e6b9cf3c0da379d977523a3626bf912b73b95c660da0f3e853dfb1",
  "js/core/days.js": "3ae3c4c71822789b26e6d4f8ccfb5d1dd01d67622e8bac728419bcb9c667e8b8",
  "js/core/db.js": "eb39a34aba452139eec602131fdeb5dfc5fed117cd3daf3513d0d4a802b629ba",
  "js/core/dor.js": "d8ad07df0fe8910f8f0a32e6e1da1297847c127741e1d32ce462d58af7d0e6a2",
@@ -25,9 +25,11 @@ const VERSION = '1a3769b6', FILES = {
  "js/core/frame.js": "e5df0f5995fce078b9e2a974029deb95d1e2815053a9772d0951d41162d2953c",
  "js/core/ia.js": "43f28a0654694cd7f55c81558a3cf42670e882d28d51f851ec1d77855da25319",
  "js/core/icons.js": "211a1dcf974aba35195e990e12f1a5ffbe101d1942a5001f883d92e31476d6c1",
+ "js/core/labpdf.js": "4e2c320ca62cf0fb0d6474c3bb5721443b76d8efd0b0744287291ad4ebc88e74",
  "js/core/mood.js": "4c9c09c50e2841e30fac699535b5e1323dbaa7df6ced183ba13cf8d7a795f4ab",
  "js/core/ocr.js": "c8a415e30712458c45fceb7fd0592341cff0f0736357944ce695746189cec6c1",
  "js/core/offline.js": "0f86523adc62b9497d957f644a9e5d0dae0b3ad64138f0c1b6bb42587bd357f9",
+ "js/core/pdfread.js": "d9fdbc91ad466d64ad263d02fb953ebe8516ef7d7b72e1913084dafddddeebfc",
  "js/core/push.js": "bfcf09bb99a11a184bbce2a51a1d36ae2ee6395bf2e12af61049d11f1ad95ec1",
  "js/core/qr.js": "cfae6a8422802c22ab16cb6c840a85fa3830b2c56c68ff36bc8bd499bdd96043",
  "js/core/sanity.js": "213689889d16db8b371e9099b1b9fdf7708dcf836d5f656ff637ae21133ab8b2",
@@ -44,7 +46,8 @@ const VERSION = '1a3769b6', FILES = {
  "js/extra/ementa.js": "455097b395020f772d229863f89bd7c0511efc0d65f82049fdd72720c61ebe09",
  "js/extra/exams.js": "88f1d7ea0946e633951e1927e08dddb510a7f26a66b264d9f24fd9471615acbf",
  "js/extra/index.js": "49d082827abdcdf3ec3d23e4b5ce1983d25613672a8ca6d1f07455791ed3e861",
- "js/extra/labs.js": "df4ac6d5f2c925bd68c47ff78835a1d6498a59023fa1e597db8512cb0291aa7a",
+ "js/extra/labimport.js": "c728449a5fc44520be899bb1cb2c25e650ac7da8ecab22aad49345c72b77c8e6",
+ "js/extra/labs.js": "279332b3be6bee7cab393d08166b2132bdf23c3ee32892f0c8cde5b4cbea84b1",
  "js/extra/lib/align.js": "fb8acd24f51e40b68a7d340887d04dafd576a8af28c03b52f7e8d33bcd83adb3",
  "js/extra/lib/chart.js": "9294531d2c3baf5e4ce942623a1e35c7fb3a33402711bd21356cedea0f66fe0a",
  "js/extra/lib/face.js": "d70342dc82278976f1ecb1b29a5862bf12d871a924aeb6fbe20b73468f09f49e",
@@ -90,6 +93,10 @@ const VERSION = '1a3769b6', FILES = {
  "vendor/ocr/tesseract-core-simd-lstm.wasm": "34e8d50cac216427d86bf397d610fdd9f49492539bbcdfbfccc4eda20c810bea",
  "vendor/ocr/tesseract.esm.min.js": "bc422741067054cecf2e299a66b32f90b13591f1bdbd42a72d627d165240e8d4",
  "vendor/ocr/worker.min.js": "f113187fae220d9f895d7bd28d2b94d7640261ae91031b0d6005c2773fcb9861",
+ "vendor/pdf/LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+ "vendor/pdf/VERSION.txt": "e279cc2fd0afd7d8d45d1ddcca75e69ffbc654a1c43d3b5620d47ed1c4ec6b60",
+ "vendor/pdf/pdf.min.mjs": "44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72",
+ "vendor/pdf/pdf.worker.min.mjs": "bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d",
  "vendor/qr/LICENSE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
  "vendor/qr/VERSION.txt": "adb6920e2eb1a3498d106e664c360da8d4baf88dd32ec8d165a9e9244b024848",
  "vendor/qr/jsqr.esm.min.js": "25fa7c14bdac29e5b5350849f5a98517ea0bb74dc9f52e3c3a84b7f2e423d41d"

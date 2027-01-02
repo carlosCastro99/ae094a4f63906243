@@ -230,7 +230,7 @@ export function csv(rows) {
   return '\ufeff' + [cols.map(cell).join(';'), ...rows.map(r => cols.map(c => cell(r[c])).join(';'))].join('\r\n') + '\r\n';
 }
 const flat = r => {
-  const { updatedAt, meals, moods, dores, notes, others, ...o } = r, out = {};
+  const { updatedAt, meals, moods, dores, notes, others, pdfs, ...o } = r, out = {};
   for (const [k, v] of Object.entries(o)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) for (const [a, b] of Object.entries(v)) out[a] = b;
     else out[k] = Array.isArray(v) ? v.join(' ') : v;
