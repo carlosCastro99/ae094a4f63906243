@@ -7,7 +7,7 @@ import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
 import { BLOOD, allExams, examCard, examName, editExam } from './exams.js';
 import { unitKey } from '../core/labpdf.js';
-import { pdfButton } from './labimport.js';
+import { readButton } from './labimport.js';
 import { docsField, docsOf, docThumbs, eye } from './docs.js';
 
 const REFS = 'labRefs';
@@ -57,7 +57,7 @@ export function render(root, [param] = []) {
     exams.map((e) => examCard(e, urls, draw, openLab(draw), e.out ? editPlan : undefined)));
 
   const values = (labs) => h('div', { class: 'stack' },
-    pdfButton('Juntar análises de um PDF', { done: draw, kind: 'primary btn-block' }),
+    readButton('Juntar análises de imagens ou PDF', { done: draw, kind: 'primary btn-block' }),
     btn('Escrever análises à mão', () => editLab(null, draw), 'block'),
     !labs.length && h('p', { class: 'card empty' }, 'Ainda não há análises registadas.'),
     compare(labs),
@@ -166,7 +166,7 @@ export function editLab(l, done, day = today()) {
   const urls = [], photo = docsField({ cur, touch: auto.touch, flush: auto.flush, urls, kind: () => 'relatorio', groups: [{ scan: 'Digitalizar o relatório' }] });
   const s = sheet({
     title: l ? 'Alterar análises' : 'Novas análises', closeLabel: null,
-    content: [field('Data da colheita', date), pdfButton('Ler os valores de um PDF', { done, day: () => cur.date, start: () => s.close() }), photo,
+    content: [field('Data da colheita', date), readButton('Ler os valores de imagens ou PDF', { done, day: () => cur.date, start: () => s.close() }), photo,
       h('p', { class: 'note' }, 'As unidades aqui são fixas. Antes de escrever, confirma no relatório se a unidade é a mesma.'),
       rows, others, btn('Juntar outro valor', newOther, 'block'), field('Nota (opcional)', note)],
     actions: [

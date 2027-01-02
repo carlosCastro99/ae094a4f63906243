@@ -87,7 +87,11 @@
 .x-read>input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:var(--accent)}
 .x-read>:not(input,b){grid-column:2;min-width:0}
 .x-read .x-unit input{min-width:0;width:100%}
-.x-read.off>:not(input[type=checkbox]){opacity:.5}
+/* A linha do relatório, recortada da imagem */
+.x-strip{overflow-x:auto;border-radius:8px;border:1px solid var(--line);background:#fff;height:36px;scrollbar-width:none}
+.x-strip canvas{display:block;height:34px;max-width:none}
+.x-read>.input{grid-column:2;min-width:0;width:100%}
+.x-read.off>:not(input[type=checkbox],.x-line,.x-err){opacity:.5}
 .x-wide::after{content:"Desliza a tabela para o lado";position:sticky;left:0;display:inline-block;padding-top:6px;font-size:14px;color:var(--muted)}
 
 /* timelapse */

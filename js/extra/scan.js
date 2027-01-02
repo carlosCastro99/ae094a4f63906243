@@ -1,6 +1,6 @@
 // Painel de digitalização: uma fotografia de um papel entra, uma página direita e legível sai.
 import { canvasBlob } from '../core/util.js';
-import { findPage, straighten, looksA4, whiten, convex, WHOLE } from '../core/scan.js';
+import { polygon as area, findPage, straighten, looksA4, whiten, convex, WHOLE } from '../core/scan.js';
 import { h, sheet, toast, btn, chip } from './common.js';
 
 const canvas = (w, hh) => Object.assign(document.createElement('canvas'), { width: w, height: hh });
@@ -29,6 +29,20 @@ function detect(src) {
   }
   const c = findPage(pixels(s)); free(s);
   return c;
+}
+
+/** Para ler, sem perguntar nada: se encontrar a folha, recorta-a e endireita-a; se não, como numa captura de ecrã, fica a imagem toda. Tira as sombras, e letra clara em fundo escuro passa a escura em fundo claro. whole: nem procurar a folha. -> {blob, w, h, part}; part: que parte da imagem é a folha, ou 0 */
+export async function autoPage(file, { max = 2600, whole = false } = {}) {
+  const src = await load(file); let out = null;
+  try {
+    const q = (!whole && detect(src)) || null, img = straighten(pixels(src), q || WHOLE, !!q && looksA4(src.width, src.height, q), max), d = img.data;
+    let sum = 0, n = 0;
+    for (let i = 0; i < d.length; i += 404) { sum += d[i + 1]; n++; }
+    if (sum / n < 90) for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 - d[i];
+    whiten(img);
+    out = canvas(img.width, img.height); out.getContext('2d').putImageData(img, 0, 0);
+    return { blob: await canvasBlob(out, 0.9), w: out.width, h: out.height, part: q ? area(q) : 0 };
+  } finally { free(out); free(src); }
 }
 
 /** Abre a fotografia para recortar. -> {blob, w, h}, ou null se a página for posta de lado.

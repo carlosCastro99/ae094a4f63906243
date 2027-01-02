@@ -162,7 +162,7 @@ function brightPage({ data, width: W, height: H }) {
   if (area < n * 0.15 || top.size < area * 0.72 || top.size > area * 1.12 || !convex(c)) return null;
   return c.map(([x, y]) => [x / (W - 1), y / (H - 1)]);
 }
-const polygon = (c) => Math.abs(c.reduce((s, [x, y], i) => { const [a, b] = c[(i + 1) % 4]; return s + x * b - a * y; }, 0)) / 2;
+export const polygon = (c) => Math.abs(c.reduce((s, [x, y], i) => { const [a, b] = c[(i + 1) % 4]; return s + x * b - a * y; }, 0)) / 2;
 export const convex = (c) => c.every(([x, y], i) => { const [a, b] = c[(i + 1) % 4], [u, v] = c[(i + 2) % 4]; return (a - x) * (v - b) - (b - y) * (u - a) > 0; });
 
 const A4 = Math.SQRT2;

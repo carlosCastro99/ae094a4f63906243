@@ -1,5 +1,6 @@
 // Tira os valores de um relatório de análises a partir das palavras e do sítio onde estão na página. Só contas e texto: nada sai do telemóvel.
 // Não interpreta valores nem adivinha: o que não se reconhece fica de fora, e quem confere é a pessoa.
+// Serve também para fotografias: aí cada linha vem lida duas ou três vezes, e o que não coincide fica marcado para a pessoa decidir.
 // Uma palavra: { text, x (esquerda), y (base), w, h, run }; run é o bocado de texto do PDF de onde veio.
 import { isDate } from './util.js';
 
@@ -11,7 +12,15 @@ const SUP = { '⁰': 0, '¹': 1, '²': 2, '³': 3, '⁴': 4, '⁵': 5, '⁶': 6,
 export const unitKey = (u) => String(u ?? '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (c) => SUP[c]).replace(/\s+/g, '').replace(/[µμ]/g, 'u').replace(/[×✕]/g, 'x').toLowerCase().replace(/^x?10(?:[\^*]|e\+?|exp)?0?(\d{1,2})(?=\/)/, '10^$1').replace(/mm\^?3|mmc/, 'ul').replace(/(^|\/)ui?(?=\/|$)/g, '$1u').replace(/(^|\/)iu(?=\/|$)/g, '$1u');
 const AMOUNT = '(?:10\\^\\d{1,2}|[mukpnf]?(?:g|mol|eq|osm|kat)|[mukpn]?(?:u|ui|iu)|cel|celulas|cells|copias|copies|ufc|cfu|k|g|au|ml|l)';
 const UNIT = new RegExp(`^(?:%|‰|fl|pg|ng|seg\\.?|segundos|sec\\.?|s|ratio|racio|coi|s\\/co|index|indice|mmhg|mm\\/(?:h|hr|hora|1.?h(?:ora)?)|ml\\/min(?:\\/1[.,]73\\s?m\\^?2)?|${AMOUNT}?\\/(?:[mudnf]?l|kg|g|gcreat\\.?|mmol|mg|24h|dia|campo|100(?:ml|leuc.*)|min)(?:\\/24h)?)$`);
-const isUnit = (t) => t.length < 24 && UNIT.test(unitKey(t.replace(/^[([]|[)\]]$/g, '')));
+export const isUnit = (t) => t.length < 24 && UNIT.test(unitKey(t.replace(/^[([]|[)\]]$/g, '')));
+
+/** Unidades estragadas pelo leitor de imagens: "UIL", "gdL", "103/1L". Só as que não deixam dúvida sobre qual é a unidade. */
+const BROKEN = [
+  [/^[x×]?10\D?[09]?\D?3\/?[µμuj14il|]{1,3}l$/, '10^3/µL'], [/^[x×]?10\D?[09]?\D?6\/?[µμuj14il|]{1,3}l$/, '10^6/µL'], [/^[x×]?10\D{0,2}9\/?l$/, '10^9/L'], [/^[x×]?10\D{0,2}12\/?l$/, '10^12/L'],
+  [/^u[il1|/]{0,2}l$/, 'U/L'], [/^m[g9q][/il1|]{0,2}d[l1i|]?$/, 'mg/dL'], [/^[g9q][/il1|]{0,2}d[l1i|]?$/, 'g/dL'], [/^mg[/il1|]{1,2}l$|^mgl$/, 'mg/L'], [/^g[/il1|]{1,2}l$|^gl$/, 'g/L'],
+  [/^mmo[l1i|w/]{1,3}l?$/, 'mmol/L'], [/^meq[/il1|]{0,2}l$/, 'mEq/L'], [/^ng[/il1|]{0,2}m[l1i|]$/, 'ng/mL'], [/^pg[/il1|]{0,2}m[l1i|]$/, 'pg/mL'],
+];
+const mend = (t) => { const s = t.replace(/^[([]|[)\].,;]$/g, '').toLowerCase(); return BROKEN.find(([re]) => re.test(s))?.[1]; };
 
 // ---- os valores que a app já tem com campo próprio (LAB_FIELDS): nomes habituais e como passar para a unidade da app
 const CELLS = { '10^3/ul': 1, '10^9/l': 1, 'k/ul': 1, 'g/l': 1, '/nl': 1, '/ul': 0.001, 'cel/ul': 0.001, 'celulas/ul': 0.001 };
@@ -129,9 +138,20 @@ const SCALE = /^(normal|otimo|optimo|ideal|desejavel|elevad\w|alt[oa]|baix[oa]|m
 const WORDS = /^(neg(ativo|ativa|\.)?|pos(itivo|itiva|\.)?|nao (rea(c)?tivo|detet\w*|detect\w*)|(fracamente |fraco )?(rea(c)?tivo|positivo)|indetermina\w*|duvidos\w*|ausen(te|cia)|presen(te|ca)|raros?|raras|vestigios|normal|inconclusivo)\b/;
 const OUTSIDE = /\burina\w*|\burinari\w*|\bliquor\b|\blcr\b|cefalorraquid\w*|\bfezes\b|liquido (pleural|ascitico|sinovial)|medula/, BLOOD = /hemat|hemogr|bioquim|quimica|coagul|hemost|imunol|serolog|soro|sangue|plasma|endocrin|hormon|marcador|eritro|leucogr|gasimet|microbiol|virolog/;
 
-/** Uma linha da tabela -> lista de { name, value, unit, unsure }. */
-function readRow(row, table, comma, inside) {
+/** Nomes habituais, para corrigir uma ou duas letras trocadas pelo leitor de imagens. Só nomes que não se confundem uns com os outros. */
+const USUAL_NAMES = 'Eritrócitos,Hemoglobina,Hematócrito,Plaquetas,Leucócitos,Neutrófilos,Linfócitos,Monócitos,Eosinófilos,Basófilos,Reticulócitos,Creatinina,Ácido úrico,Potássio,Magnésio,Ferritina,Transferrina,Fibrinogénio,Albumina,Triglicéridos,Haptoglobina,Procalcitonina,Proteína C reativa'.split(',').map((n) => [n, plain(n)]);
+const letters = (a, b) => { let p = [...b].map((_, i) => i + 1); p.unshift(0); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q.push(Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]))); p = q; } return p[b.length]; };
+function usual(name) {
+  const p = plain(name);
+  if (p.length < 7 || KNOWN.some(([, re]) => re.test(bareName(name)))) return name;
+  const near = USUAL_NAMES.map(([n, q]) => [letters(p, q), n]).sort((a, b) => a[0] - b[0])[0];
+  return near[0] > 0 && near[0] <= (p.length < 9 ? 1 : 2) ? near[1] : name;
+}
+
+/** Uma linha da tabela -> lista de { name, value, unit, unsure }. scan: as palavras vêm de uma imagem. */
+function readRow(row, table, comma, inside, scan) {
   const ws = (table ? row.words.filter((w) => !/\d/.test(w.text) || column(table.cols, w).kind !== 'prev') : row.words).map((w) => ({ ...w, t: trim(w.text) }));
+  if (scan) ws.forEach((w, i) => { const u = i > 0 && (!isUnit(w.text) || /^\D?10[^^]?\d/.test(w.text)) && mend(w.text); if (u) { w.text = w.t = u; w.mended = true; } });
   if (ws.length < 2) return [];
   // Unidades escritas em várias palavras e intervalos "a - b": cada um passa a um só elemento.
   const el = [];
@@ -163,7 +183,8 @@ function readRow(row, table, comma, inside) {
   }
   if (at == null) return [];
   const label = el.slice(0, at).filter((e) => e.kind === 'word' || e.kind === 'num');
-  const name = label.map((e) => e.text).join(' ').replace(/[.…_]{3,}/g, ' ').replace(/^[*•\-\s]+|[:*\s.\-–]+$/g, '').replace(/\s+/g, ' ');
+  let name = label.map((e) => e.text).join(' ').replace(/[.…_]{3,}/g, ' ').replace(/^[*•\-\s]+|[:*\s.\-–]+$/g, '').replace(/\s+/g, ' ');
+  if (scan) name = usual(name);
   const p = plain(name);
   if (!/[a-z]{2}|^k\+?$/.test(p) || name.length > 52 || name.split(' ').length > 7 || DENY.test(p.replace(/\(.*?\)/g, '').replace(/^(vs|velocidade)\b.*/, '')) || SCALE.test(p) || datesIn(el.map((e) => e.text).join(' ')).length && !table) return [];
   const unitOf = (i) => (unitAfter(i) ? el[i + 1].text : '');
@@ -173,34 +194,106 @@ function readRow(row, table, comma, inside) {
   if (!unit && !known && !(table && (range || el[at].gap)) && !(inside && range && name.split(' ').length <= 4)) return [];
   if (!text) { const m = el[at].text.match(VALUE); if (m[1]) value = el[at].text.replace(/\s/g, ''); else { const n = number(m[2], comma); value = n.value; unsure = !!n.unsure; } }
   const out = [{ name, value, unit, unsure }];
+  if (scan) {
+    const w = ws.find((x) => x.x > ws[0].x && mark(x.t) === el[at].text) || ws.at(-1), dec = /\d[.,]\d/;
+    // Um número sem casas decimais numa linha que as tem pode ter perdido a vírgula.
+    Object.assign(out[0], { conf: w.conf ?? 0, x: w.x, w: w.w, odd: (!text && !dec.test(el[at].text) && ws.some((x) => x !== w && x.x > w.x && dec.test(x.text))) || (!!table && column(table.cols, w).kind === 'ref'), mended: ws.some((x) => x.mended && x.text === unit) });
+  }
   // Na mesma linha, outro resultado noutra unidade: "65,2 %  4,5 10³/µL"
   if (!text && unitAfter(at)) for (const i of nums) if (i > at && unitAfter(i) && !el[i].sign && !out.some((o) => unitKey(o.unit) === unitKey(unitOf(i)))) { const n = number(el[i].text, comma); out.push({ name, value: n.value, unit: unitOf(i), unsure: !!n.unsure }); }
   return out;
 }
 
+const digits = (t) => t.replace(/\D/g, '').length;
+const KNOWS = (n) => KNOWN.find(([, re]) => re.test(bareName(n)));
+/** Junta as duas leituras da mesma linha. doubt: { values } se os números não coincidem, { lone } se só uma os leu, { odd }, { unit } se a unidade não é certa. */
+function agree(a, b) {
+  const out = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const p = a[i], q = b[i], m = p && q ? { ...([p, q].sort((x, y) => !!KNOWS(y.name) - !!KNOWS(x.name) || digits(x.name) - digits(y.name) || y.conf - x.conf)[0]) } : { ...(p || q) }, doubt = {};
+    if (i && !(p && q)) continue; // um segundo valor na linha só conta se as duas leituras o virem
+    if (!p || !q) doubt.lone = true;
+    else if (p.value !== q.value) { const apart = Math.abs(p.x - q.x) > Math.max(p.w, q.w), best = apart ? (p.x < q.x ? p : q) /* uma das leituras saltou o resultado e apanhou a coluna seguinte */ : p.odd !== q.odd ? (p.odd ? q : p) : q.conf >= p.conf ? q : p; Object.assign(m, { value: best.value, odd: best.odd, unsure: best.unsure, x: best.x, w: best.w }); doubt.values = [p.value, q.value]; }
+    if (p && q) {
+      const u = [p, q].filter((x) => x.unit), whole = u.filter((x) => !x.mended);
+      m.unit = (whole[0] || u[0])?.unit || '';
+      if (new Set((whole.length ? whole : u).map((x) => unitKey(x.unit))).size > 1) doubt.unit = true;
+    }
+    if (m.odd) doubt.odd = true;
+    for (const k of ['odd', 'mended', 'conf']) delete m[k];
+    if (Object.keys(doubt).length) m.doubt = doubt;
+    out.push(m);
+  }
+  return out;
+}
+
+/**
+ * a: a linha lida na folha toda; b e c: na linha ampliada. Um número só fica sem dúvida se a folha e uma das outras o leram igual.
+ * As ampliadas enganam-se da mesma maneira, e por isso as duas juntas só bastam se a folha não leu outro número nesse sítio e se ambas estão bem nítidas.
+ */
+function settle(a, b, c) {
+  const first = agree(a, b), sure = (l) => l.length > 0 && !l.some((x) => x.doubt);
+  if (sure(first) || !c.length) return first;
+  const again = agree(a, c);
+  if (sure(again)) return again;
+  const close = agree(b, c), [p, q, r] = [a[0], b[0], c[0]], same = (x, y) => String(x).replace(/\D/g, '') === String(y).replace(/\D/g, '');
+  const quiet = !p || (q && (same(p.value, q.value) ? true : p.x > q.x + Math.max(p.w, q.w)));
+  return sure(close) && quiet && Math.min(q.conf, r.conf) >= 90 ? close : first.length ? first : close;
+}
+
+/**
+ * Endireita as alturas das palavras de uma fotografia torta ou tirada de lado. Procura a inclinação que junta melhor as palavras em linhas,
+ * porque o leitor parte as linhas pelas colunas e não a sabe ao certo. tilt: a inclinação que o leitor viu. -> { words, slope(y) }
+ */
+export function level(words, tilt = 0) {
+  const ws = words.filter((w) => w.w > w.h * 0.6), hs = ws.map((w) => w.h).sort((a, b) => a - b), tall = hs[hs.length >> 1] || 1, H = Math.max(1, ...words.map((w) => w.y));
+  const at = (w, c, k) => { const x = w.x + w.w / 2; return (w.y - c * x) / (1 + k * x); };
+  const score = (c, k) => { // quanto mais palavras na mesma altura, melhor
+    const ys = ws.map((w) => at(w, c, k)).sort((a, b) => a - b), near = tall * 0.35; let s = 0;
+    for (let i = 0; i < ys.length; i++) for (let j = i + 1; j < ys.length && ys[j] - ys[i] < near; j++) s += 1 - (ys[j] - ys[i]) / near;
+    return s * (1 - 2 * Math.abs(c + k * H / 2 - tilt)); // uma linha acima ou abaixo também alinha: desempata o que o leitor viu
+  };
+  let best = [0, 0, ws.length > 3 ? score(0, 0) * 1.02 : Infinity];
+  const look = (c0, k0, dc, dk, n, m) => { for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) { const c = c0 + i * dc, k = k0 + j * dk / H, v = score(c, k); if (v > best[2]) best = [c, k, v]; } };
+  look(tilt, 0, 0.004, 0.012, 24, 6);
+  look(best[0], best[1], 0.001, 0.003, 4, 4);
+  const [c, k] = best;
+  return { words: words.map((w) => ({ ...w, y: at(w, c, k) })), slope: (y) => c + k * y };
+}
+
 /**
  * pages: [[palavras]], com y a crescer para baixo. today: nenhum dia depois deste conta como colheita.
- * -> { date, sure, items: [{ name, value, unit, key?, from?, unsure }], twice: [nomes], missed: [nomes], older }
+ * again: nas páginas lidas de imagens, as outras leituras: again[página] = Map(linha de toRows -> [palavras, palavras?]). pages[i].fresh: as colunas desta página não estão no mesmo sítio das da anterior.
+ * -> { date, sure, items: [{ name, value, unit, key?, from?, unsure, doubt?, at? }], twice: [nomes], missed: [nomes], older }
  */
-export function parseReport(pages, today) {
+export function parseReport(pages, today, again = []) {
   const comma = commaDecimals(pages.flat()), all = [], got = new Map(), twice = new Set(), missed = new Set();
   let table = null, place = '', older = false, colDate = null;
-  for (const words of pages) for (const row of toRows(words)) {
-    all.push(row);
-    const h = header(row);
+  for (const [page, words] of pages.entries()) { if (words.fresh) table = null; for (const [nth, row] of toRows(words).entries()) {
+    const more = (again[page]?.get(nth) || []).filter((l) => l.length).map((l) => toRows(l.map((w) => ({ ...w, y: row.y, h: row.h })))[0]);
+    all.push(more[0] || row);
+    const h = (more[0] && header(more[0])) || header(row);
     if (h) { table = h; if (h.date && h.date <= today) colDate = h.date; older ||= h.cols.some((c) => c.kind === 'prev'); continue; }
     const t = plain(row.words.map((w) => w.text).join(' '));
     if (!/\d/.test(t) && t.split(' ').length <= 6 && !row.words.some((w) => w.gap)) { if (OUTSIDE.test(t)) place = /urin/.test(t) ? 'urina' : t.match(OUTSIDE)[0]; else if (BLOOD.test(t)) place = ''; }
-    const list = readRow(row, table, comma, got.size > 0);
+    let list = readRow(row, table, comma, got.size > 0, !!again[page]);
+    if (again[page]) {
+      const [b, c] = [more[0], more[1]].map((m) => (m ? readRow(m, table, comma, got.size > 0, true) : []));
+      list = settle(list, b, c);
+      if (!list.length && table && (t.match(/\d+/g) || []).length > 1 && !DENY.test(t) && !datesIn(t).length) missed.add(/[a-z]{3}/i.test(row.words[0].text) ? cells(row.words)[0].text : 'uma linha sem nome');
+      for (const it of list) { it.at = { page, y: row.y, h: row.h, x: it.x, w: it.w }; delete it.x; delete it.w; }
+    }
     if (!list.length && /\d/.test(t) && !DENY.test(t)) { const c = cells(row.words)[0].text, k = KNOWN.find(([, re]) => re.test(bareName(c))); if (k && !place) missed.add(c); }
     for (const it of list) {
       if (place && !OUTSIDE.test(plain(it.name))) it.name += ` (${place})`;
       const out = OUTSIDE.test(plain(it.name)), f = out ? null : toField(it.name, it.value, it.unit);
       if (f && typeof f.value === 'number') { it.key = f.key; if (f.factor !== 1) it.from = `${String(it.value).replace('.', ',')} ${it.unit}`; it.value = f.value; }
+      // Numa imagem, um nome conhecido sem unidade legível: diz-se qual é a unidade da app, e a pessoa confirma.
+      else if (!out && it.at && !it.unit && typeof it.value === 'number' && KNOWS(it.name)) { it.key = KNOWS(it.name)[0]; it.doubt = { ...it.doubt, unit: true }; }
       const id = it.key || `${plain(it.name)}|${unitKey(it.unit)}`, old = got.get(id);
       if (old) { if (old.value !== it.value) twice.add(it.name); } else got.set(id, it);
     }
-  }
+  } }
   const items = [...got.values()], d = colDate ? { date: colDate, sure: true } : drawDate(all, today);
   return { date: d?.date || null, sure: !!d?.sure, items, twice: [...twice], missed: [...missed].filter((n) => !items.some((i) => plain(i.name) === plain(n))), older };
 }
