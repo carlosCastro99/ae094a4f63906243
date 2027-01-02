@@ -265,17 +265,18 @@ export async function readPage(blob, good, { signal, turns = [0, 90, 270, 180] }
   }
 }
 
-/** Lê bocados de uma folha já direita, ampliados e sem a tinta azul da caneta. src: a folha, k vezes maior do que a página dos rects [{x, y, w, h}]. -> palavras de cada bocado, da esquerda para a direita */
-export async function readStrips(src, k, rects, zoom, { signal } = {}) {
+/** Lê bocados de uma folha já direita, ampliados e sem a tinta azul da caneta. src: a folha, k vezes maior do que a página dos rects [{x, y, w, h, s}]; s: inclinação da linha, e y é então a altura em que ela cruza a margem esquerda. -> palavras de cada bocado, da esquerda para a direita */
+export async function readStrips(src, k, rects, big, { signal } = {}) {
   const workers = [], out = [], c = document.createElement('canvas');
   try {
     const reader = await newWorker(workers);
     await reader.setParameters({ tessedit_pageseg_mode: '7' }); // uma só linha
+    const zoomOf = (r) => r.zoom || big;
     for (const r of rects) {
       abort(signal);
-      const W = c.width = Math.ceil(r.w * zoom), H = c.height = Math.ceil(r.h * zoom), g = c.getContext('2d', { willReadFrequently: true });
+      const zoom = zoomOf(r), W = c.width = Math.ceil(r.w * zoom), H = c.height = Math.ceil(r.h * zoom), g = c.getContext('2d', { willReadFrequently: true });
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
-      g.drawImage(src, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, W, H);
+      if (r.s) { const q = zoomOf(r) / k; g.setTransform(q, -r.s * q, 0, q, -r.x * q * k, -r.y * q * k); g.drawImage(src, 0, 0); g.resetTransform(); } else g.drawImage(src, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, W, H);
       const { data: d } = g.getImageData(0, 0, W, H), n = W * H, v = new Uint8Array(n), hist = new Uint32Array(256);
       for (let i = 0; i < n; i++) hist[v[i] = gray(d, i * 4, 'gray')]++;
       let paper = 255; for (let s = 0; paper > 0 && s < n * 0.4; paper--) s += hist[paper]; // tom do papel

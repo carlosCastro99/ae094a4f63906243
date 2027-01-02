@@ -6,6 +6,8 @@ import { lineChart, fmtNum } from './lib/chart.js';
 import { isPlan, isPending, eventInfo } from '../core/days.js';
 import { editPlan } from './altas.js';
 import { BLOOD, allExams, examCard, examName, editExam } from './exams.js';
+import { unitKey } from '../core/labpdf.js';
+import { readButton } from './labimport.js';
 import { docsField, docsOf, docThumbs, eye } from './docs.js';
 
 const REFS = 'labRefs';
@@ -14,13 +16,24 @@ let tab = 'valores', span = 30;
 
 // Valores que não estão em LAB_FIELDS: labs.others = [{ name, unit, value }], com value número ou texto ("negativo").
 const plain = (t) => t.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
-const otherKey = (o) => `${plain(o.name)}|${o.unit.trim()}`;
+const otherKey = (o) => `${plain(o.name)}|${unitKey(o.unit)}`;
 /** Nomes e unidades já usados, sem repetir. */
 const knownOthers = (labs) => [...new Map(labs.flatMap((l) => l.others || []).map((o) => [otherKey(o), { name: o.name, unit: o.unit }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 const labValues = (l) => [...LAB_FIELDS.filter((f) => l.values?.[f.key] != null).map((f) => ({ name: f.short || f.label, unit: f.unit, value: l.values[f.key] })), ...(l.others || [])];
 /** As páginas do relatório. Antes havia só uma, em photoId, que continua a ser a primeira. */
-const labPages = (l) => l.photoIds || (l.photoId ? [l.photoId] : []);
+export const labPages = (l) => l.photoIds || (l.photoId ? [l.photoId] : []);
 export const showValue = (v) => (typeof v === 'number' ? fmtNum(v) : v);
+
+/** Os valores lado a lado: uma linha por análise, um dia por coluna, do mais recente para o mais antigo. */
+function compare(labs) {
+  const cols = labs.filter((l) => labValues(l).length).slice(0, 12);
+  if (cols.length < 2) return null;
+  const rows = [...LAB_FIELDS.map((f) => ({ name: f.short || f.label, unit: f.unit, of: (l) => l.values?.[f.key] })),
+    ...knownOthers(cols).map((o) => ({ ...o, of: (l) => l.others?.find((x) => otherKey(x) === otherKey(o))?.value }))].filter((r) => cols.some((l) => r.of(l) != null));
+  return h('section', { class: 'card x-sec', id: 'lab-compare' }, h('h2', null, 'Comparar'), h('div', { class: `x-scroll ${cols.length > 2 ? 'x-wide' : ''}` }, h('table', { class: 'x-table x-cmp' },
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Análise'), cols.map((l) => h('th', { scope: 'col', class: 'x-num' }, fmtDate(l.date, 'short').slice(0, 5))))),
+    h('tbody', null, rows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.name, h('span', { class: 'x-u' }, r.unit)), cols.map((l) => h('td', { class: 'x-num' }, showValue(r.of(l) ?? null) || '–'))))))));
+}
 
 export function render(root, [param] = []) {
   if (TABS.some(([k]) => k === param)) tab = param;
@@ -44,8 +57,10 @@ export function render(root, [param] = []) {
     exams.map((e) => examCard(e, urls, draw, openLab(draw), e.out ? editPlan : undefined)));
 
   const values = (labs) => h('div', { class: 'stack' },
-    btn('Adicionar análises', () => editLab(null, draw), 'primary btn-block'),
+    readButton('Juntar análises de imagens ou PDF', { done: draw, kind: 'primary btn-block' }),
+    btn('Escrever análises à mão', () => editLab(null, draw), 'block'),
     !labs.length && h('p', { class: 'card empty' }, 'Ainda não há análises registadas.'),
+    compare(labs),
     labs.map((l) => {
       const filled = labValues(l);
       return h('section', { class: 'card stack-s' }, h('h2', null, fmtDate(l.date, 'medium')),
@@ -149,9 +164,9 @@ export function editLab(l, done, day = today()) {
   const date = h('input', { type: 'date', value: cur.date, max: today(), onInput: (e) => { if (e.target.value) { cur.date = e.target.value; auto.touch(); } } });
   const note = h('textarea', { rows: 3, value: cur.note || '', onInput: (e) => { cur.note = e.target.value; auto.touch(); } });
   const urls = [], photo = docsField({ cur, touch: auto.touch, flush: auto.flush, urls, kind: () => 'relatorio', groups: [{ scan: 'Digitalizar o relatório' }] });
-  sheet({
+  const s = sheet({
     title: l ? 'Alterar análises' : 'Novas análises', closeLabel: null,
-    content: [field('Data da colheita', date), photo,
+    content: [field('Data da colheita', date), readButton('Ler os valores de imagens ou PDF', { done, day: () => cur.date, start: () => s.close() }), photo,
       h('p', { class: 'note' }, 'As unidades aqui são fixas. Antes de escrever, confirma no relatório se a unidade é a mesma.'),
       rows, others, btn('Juntar outro valor', newOther, 'block'), field('Nota (opcional)', note)],
     actions: [
